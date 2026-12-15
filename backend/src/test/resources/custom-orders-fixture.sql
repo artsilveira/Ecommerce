@@ -1,4 +1,5 @@
 -- Disposable fixture only: mirrors custom_orders/custom_order_history as inspected in casa_das_molduras on 15/12/2026.
+-- deposit_amount/balance_amount are generated columns there (SQLSTATE 428C9 on insert); expression assumed until confirmed.
 -- Load after proposals-fixture.sql and PROPOSALS-GRANTS.sql, before CUSTOM-ORDERS-SETUP.sql.
 CREATE TABLE public.custom_orders (id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
 quote_id bigint NOT NULL,
@@ -13,8 +14,8 @@ production_days integer NOT NULL,
 shipping_fee numeric(12,2) DEFAULT 0 NOT NULL,
 total numeric(12,2) NOT NULL,
 deposit_percentage numeric(5,2) NOT NULL,
-deposit_amount numeric(12,2),
-balance_amount numeric(12,2),
+deposit_amount numeric(12,2) GENERATED ALWAYS AS (round(total * deposit_percentage / 100, 2)) STORED,
+balance_amount numeric(12,2) GENERATED ALWAYS AS (total - round(total * deposit_percentage / 100, 2)) STORED,
 accepted_at timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL,
 production_started_at timestamptz,
 CONSTRAINT custom_orders_pkey PRIMARY KEY (id),

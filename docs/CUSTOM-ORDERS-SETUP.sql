@@ -19,7 +19,7 @@ CREATE INDEX IF NOT EXISTS idx_custom_order_history_order ON public.custom_order
 -- Privilégios do papel de runtime: leitura, criação e histórico. Sem UPDATE, DELETE ou DDL.
 GRANT SELECT ON TABLE public.custom_orders, public.custom_order_history TO ecommerce_app;
 GRANT INSERT (quote_id, quote_revision_id, fulfillment_method, recipient_name, delivery_zone, delivery_address,
-    production_price, production_days, shipping_fee, total, deposit_percentage, deposit_amount, balance_amount,
+    production_price, production_days, shipping_fee, total, deposit_percentage,
     idempotency_key, request_hash)
     ON TABLE public.custom_orders TO ecommerce_app;
 GRANT INSERT (custom_order_id, performed_by, previous_status, new_status, reason, operation_key)
