@@ -199,3 +199,9 @@ Adição aplicada na instância local em 15/12/2026: idempotency_key UUID nullab
 ## 15. Propostas comerciais versionadas
 
 quote_revisions existente: identity PK, quote_id FK, created_by FK, revision_number positivo e UNIQUE(quote_id,revision_number), especificações/custos textuais, production_price positivo, production_days positivo, deposit_percentage entre zero exclusivo e 100, created_at e valid_until posterior à criação. Publicação grava revisão e status RESPONDED atomicamente; histórico é imutável. Não há alteração de estrutura neste incremento. Privilégios de runtime aplicados em 15/12/2026 conforme docs/PROPOSALS-GRANTS.sql; contrato em docs/PROPOSALS.md.
+
+## 16. Encomendas
+
+custom_orders e custom_order_history existentes na instância local (inspeção de 15/12/2026, sem registros). custom_orders: identity PK; quote_id UNIQUE; FK composta (quote_id, quote_revision_id) para quote_revisions(quote_id, id); status padrão AWAITING_DEPOSIT com coerência entre situação e recebimento; regras de recebimento de orders; snapshots de preço, prazo e percentual de sinal; shipping_fee; total = production_price + shipping_fee; deposit_amount e balance_amount; accepted_at; production_started_at opcional. Cliente derivado de quotes.user_id.
+
+docs/CUSTOM-ORDERS-SETUP.sql, a aplicar manualmente pelo pgAdmin, acrescenta idempotency_key UUID UNIQUE, request_hash, a verificação deposit_amount + balance_amount = total e índices, além de SELECT, INSERT por coluna e USAGE das sequências para ecommerce_app, sem UPDATE/DELETE. Aprovação grava encomenda, histórico inicial e quotes.status APPROVED atomicamente. Encomendas não movimentam product_variants nem stock_movements. Contrato em docs/CUSTOM-ORDERS.md.

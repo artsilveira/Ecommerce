@@ -1,6 +1,8 @@
 package br.com.casadasmolduras;
 
 import br.com.casadasmolduras.handler.ProposalHandler;
+import br.com.casadasmolduras.handler.CustomOrderHandler;
+import br.com.casadasmolduras.repository.CustomOrderRepository;
 import br.com.casadasmolduras.repository.ProposalRepository;
 import br.com.casadasmolduras.config.ProposalSettings;
 import br.com.casadasmolduras.handler.QuoteHandler;
@@ -79,14 +81,23 @@ public class Application {
         var adminQuotes = new QuoteHandler(quotes, new SessionGuard(authentication, authSettings), true);
         var customerProposals = new ProposalHandler(proposals, new SessionGuard(authentication, authSettings), false);
         var adminProposals = new ProposalHandler(proposals, new SessionGuard(authentication, authSettings), true);
+        var customOrders = new CustomOrderRepository(checkoutSettings);
+        var customerCustomOrders = new CustomOrderHandler(customOrders, new SessionGuard(authentication, authSettings), false);
+        var adminCustomOrders = new CustomOrderHandler(customOrders, new SessionGuard(authentication, authSettings), true);
         server.createContext("/api/quotes", exchange -> {
-            if (exchange.getRequestURI().getPath().matches("/api/quotes/[^/]+/proposals(?:/.*)?")) customerProposals.handle(exchange);
+            String path = exchange.getRequestURI().getPath();
+            if (path.matches("/api/quotes/[^/]+/proposals(?:/.*)?")) customerProposals.handle(exchange);
+            else if (path.matches("/api/quotes/[^/]+/(?:approval|custom-order)(?:/.*)?")) customerCustomOrders.handle(exchange);
             else customerQuotes.handle(exchange);
         });
         server.createContext("/api/admin/quotes", exchange -> {
-            if (exchange.getRequestURI().getPath().matches("/api/admin/quotes/[^/]+/proposals(?:/.*)?")) adminProposals.handle(exchange);
+            String path = exchange.getRequestURI().getPath();
+            if (path.matches("/api/admin/quotes/[^/]+/proposals(?:/.*)?")) adminProposals.handle(exchange);
+            else if (path.matches("/api/admin/quotes/[^/]+/custom-order(?:/.*)?")) adminCustomOrders.handle(exchange);
             else adminQuotes.handle(exchange);
         });
+        server.createContext("/api/custom-orders", customerCustomOrders);
+        server.createContext("/api/admin/custom-orders", adminCustomOrders);
         var httpExecutor = Executors.newVirtualThreadPerTaskExecutor();
         server.setExecutor(httpExecutor);
         var expiration = Executors.newSingleThreadScheduledExecutor(task -> {

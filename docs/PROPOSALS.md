@@ -6,7 +6,7 @@ Revisão: 15/12/2026. API, interface, testes e ativação na instância casa_das
 
 Publicação administrativa de propostas com especificações, componentes de custo, preço de produção, prazo, percentual de sinal e validade. Cliente consulta versões e condições do próprio orçamento. Revisões anteriores permanecem imutáveis.
 
-Não inclui aprovação, escolha do recebimento, encomenda, cobrança de sinal/saldo ou início de produção. Preço de produção não contém frete; o total da encomenda e suas parcelas serão confirmados no incremento de aprovação. A publicação não movimenta produtos prontos.
+Não inclui aprovação, escolha do recebimento, encomenda, cobrança de sinal/saldo ou início de produção. Aprovação e criação da encomenda estão em [CUSTOM-ORDERS.md](CUSTOM-ORDERS.md). Preço de produção não contém frete; o total da encomenda e suas parcelas serão confirmados no incremento de aprovação. A publicação não movimenta produtos prontos.
 
 ## Persistência e permissões
 
