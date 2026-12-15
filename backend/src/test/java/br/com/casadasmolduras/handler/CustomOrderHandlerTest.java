@@ -29,12 +29,13 @@ class CustomOrderHandlerTest{
         Auth(){super(new UserRepository(),new SessionRepository(),new PasswordHasher(),Clock.systemUTC());}
         @Override public RegisteredUser currentUser(String token){if(!TOKEN.equals(token))throw new AuthenticationException();return new RegisteredUser(7,"Bruno","bruno@exemplo.test",role);}
     }
-    HttpServer server;HttpClient client;String base;Auth auth;Repository orders;
+    HttpServer server;HttpClient client;String base;Auth auth;Repository orders;Payments payments;
     @BeforeEach void setup()throws Exception{
         auth=new Auth();orders=new Repository();client=HttpClient.newHttpClient();
         server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);base="http://127.0.0.1:"+server.getAddress().getPort();
         var guard=new SessionGuard(auth,new AuthSettings(base,false));
-        var customer=new CustomOrderHandler(orders,guard,false);var admin=new CustomOrderHandler(orders,guard,true);
+        payments=new Payments();
+        var customer=new CustomOrderHandler(orders,payments,guard,false);var admin=new CustomOrderHandler(orders,payments,guard,true);
         server.createContext("/api/quotes/",customer);server.createContext("/api/custom-orders",customer);
         server.createContext("/api/admin/quotes/",admin);server.createContext("/api/admin/custom-orders",admin);server.start();
     }
@@ -101,7 +102,7 @@ class CustomOrderHandlerTest{
         assertEquals(200,send("/api/custom-orders/by-key/"+KEY,"GET","",true).statusCode());
         assertEquals(400,send("/api/custom-orders?status=AWAITING_DEPOSIT","GET","",true).statusCode());
         assertEquals(400,send("/api/custom-orders/0","GET","",true).statusCode());
-        assertEquals(400,send("/api/custom-orders/31/extra","GET","",true).statusCode());
+        assertEquals(404,send("/api/custom-orders/31/extra","GET","",true).statusCode());
         assertEquals(404,send("/api/quotes/9/unknown","GET","",true).statusCode());
         assertEquals(405,send("/api/custom-orders/31","POST","",true).statusCode());
     }
@@ -124,10 +125,58 @@ class CustomOrderHandlerTest{
         var tiny=CustomOrderRepository.split(new BigDecimal("0.01"),new BigDecimal("10.00"));
         assertEquals(new BigDecimal("0.01"),tiny[0]);assertEquals(new BigDecimal("0.00"),tiny[1]);
     }
+    @Test void customerSimulatesInstallmentPaymentsWithKey()throws Exception{
+        String body="{\"paymentMethod\":\"PIX\",\"outcome\":\"APPROVED\"}";
+        assertEquals(400,send("/api/custom-orders/31/payments/simulate","POST",body,true).statusCode());
+        assertEquals(400,send("/api/custom-orders/31/payments/simulate","POST",body.replace("PIX","BOLETO"),true,"Idempotency-Key",KEY).statusCode());
+        assertEquals(400,send("/api/custom-orders/31/payments/simulate","POST",body.replace("}",",\"amount\":\"1\"}"),true,"Idempotency-Key",KEY).statusCode());
+        assertEquals(0,payments.calls);
+        assertEquals(201,send("/api/custom-orders/31/payments/simulate","POST",body,true,"Idempotency-Key",KEY).statusCode());
+        assertEquals(7,payments.user);assertEquals(31,payments.order);assertEquals("PIX",payments.request.paymentMethod());assertEquals(UUID.fromString(KEY),payments.key);
+        payments.replay=true;assertEquals(200,send("/api/custom-orders/31/payments/simulate","POST",body,true,"Idempotency-Key",KEY).statusCode());
+        assertEquals(200,send("/api/custom-orders/31/payments","GET","",true).statusCode());
+        assertEquals(200,send("/api/custom-orders/31/payments/by-key/"+KEY,"GET","",true).statusCode());
+        assertEquals(405,send("/api/custom-orders/31/payments","POST",body,true).statusCode());
+        assertEquals(404,send("/api/custom-orders/31/transitions","POST","{}",true,"Idempotency-Key",KEY).statusCode());
+        assertEquals(404,send("/api/admin/custom-orders/31/payments/simulate","POST",body,true,"Idempotency-Key",KEY).statusCode());
+    }
+    @Test void adminTransitionsRequireRoleKeyAndStrictBody()throws Exception{
+        String body="{\"expectedStatus\":\"IN_PRODUCTION\",\"newStatus\":\"AWAITING_BALANCE\",\"reason\":\" Produção concluída. \"}";
+        String path="/api/admin/custom-orders/31/transitions";
+        assertEquals(403,send(path,"POST",body,true,"Idempotency-Key",KEY).statusCode());
+        auth.role="ADMIN";
+        assertEquals(400,send(path,"POST",body,true).statusCode());
+        for(String invalid:List.of(body.replace("AWAITING_BALANCE","IN_PRODUCTION"),body.replace("AWAITING_BALANCE","SHIPPED"),body.replace("\" Produção concluída. \"","\" \""),body.replace("}",",\"performedBy\":\"1\"}")))
+            assertEquals(400,send(path,"POST",invalid,true,"Idempotency-Key",KEY).statusCode(),invalid);
+        assertEquals(0,orders.calls);
+        assertEquals(201,send(path,"POST",body,true,"Idempotency-Key",KEY).statusCode());
+        assertEquals("Produção concluída.",orders.transition.reason());assertEquals(7,orders.user);
+        orders.replay=true;assertEquals(200,send(path,"POST",body,true,"Idempotency-Key",KEY).statusCode());
+        assertEquals(200,send(path+"/by-key/"+KEY,"GET","",true).statusCode());
+        assertEquals(405,send(path,"GET","",true).statusCode());
+        assertEquals(404,send(path+"/","POST",body,true,"Idempotency-Key",KEY).statusCode());
+    }
+    @Test void readyDateCountsBusinessDaysAfterStart(){
+        assertEquals("2026-12-22",CustomOrderRepository.readyDate(java.time.OffsetDateTime.parse("2026-12-15T13:00:00Z"),5).toString());
+        assertEquals("2026-12-21",CustomOrderRepository.readyDate(java.time.OffsetDateTime.parse("2026-12-19T13:00:00Z"),1).toString());
+        assertEquals("2026-12-29",CustomOrderRepository.readyDate(java.time.OffsetDateTime.parse("2026-12-16T02:00:00Z"),10).toString());
+        assertEquals(List.of("AWAITING_BALANCE"),CustomOrderTransitions.allowed("IN_PRODUCTION","PICKUP",new BigDecimal("10.00")));
+        assertEquals(List.of("READY_FOR_DELIVERY"),CustomOrderTransitions.allowed("IN_PRODUCTION","DELIVERY",new BigDecimal("0.00")));
+        assertEquals(List.of(),CustomOrderTransitions.allowed("AWAITING_BALANCE","PICKUP",new BigDecimal("10.00")));
+        assertEquals(List.of(),CustomOrderTransitions.allowed("READY_FOR_PICKUP","DELIVERY",new BigDecimal("10.00")));
+    }
+    static class Payments extends CustomOrderPaymentRepository{
+        int calls;long user,order;UUID key;PaymentRequest request;boolean replay;
+        Payments(){super(new br.com.casadasmolduras.payment.SimulatedPaymentGateway());}
+        CustomOrderPayment payment(){return new CustomOrderPayment(5,31,"DEPOSIT","PIX","APPROVED",new BigDecimal("36.60"),null,"2026-12-15T12:00:00Z");}
+        @Override public Submission simulate(long userId,long orderId,UUID key,PaymentRequest request){calls++;user=userId;order=orderId;this.key=key;this.request=request;return new Submission(payment(),null,replay);}
+        @Override public List<CustomOrderPayment> list(long userId,long orderId){calls++;return List.of(payment());}
+        @Override public Submission findByKey(long userId,long orderId,UUID key){calls++;return new Submission(payment(),null,true);}
+    }
     static class Repository extends CustomOrderRepository{
-        int calls,page;Long scope;long user,quote;String status,hash;UUID key;ApprovalRequest request;boolean replay,fail,conflict;
+        int calls,page;Long scope;long user,quote;String status,hash;UUID key;ApprovalRequest request;CustomOrderTransitionRequest transition;boolean replay,fail,conflict;
         Repository(){super(new CheckoutSettings(new BigDecimal("15.00"),new BigDecimal("25.00")));}
-        CustomOrder order(){return new CustomOrder(31,9,2,"AWAITING_DEPOSIT","FRAME","Spec","PICKUP","Bruno",null,null,new BigDecimal("73.20"),5,new BigDecimal("0.00"),new BigDecimal("73.20"),new BigDecimal("50.00"),new BigDecimal("36.60"),new BigDecimal("36.60"),"2026-12-15T12:00:00Z",null,List.of());}
+        CustomOrder order(){return new CustomOrder(31,9,2,"AWAITING_DEPOSIT","FRAME","Spec","PICKUP","Bruno",null,null,new BigDecimal("73.20"),5,new BigDecimal("0.00"),new BigDecimal("73.20"),new BigDecimal("50.00"),new BigDecimal("36.60"),new BigDecimal("36.60"),"2026-12-15T12:00:00Z",null,null,null,List.of(),List.of(),null);}
         @Override public ApprovalReview review(long userId,long quoteId,ApprovalRequest request){
             calls++;user=userId;quote=quoteId;this.request=request;
             if(conflict)throw new CheckoutException(409,"PROPOSAL_EXPIRED","Validade encerrada.");
@@ -141,6 +190,8 @@ class CustomOrderHandlerTest{
         @Override public CustomOrder find(Long userId,long id){calls++;scope=userId;return order();}
         @Override public CustomOrder findByQuote(Long userId,long quoteId){calls++;scope=userId;return order();}
         @Override public CustomOrder findByKey(long userId,UUID key){calls++;scope=userId;return order();}
+        @Override public Transition transition(long actorId,long orderId,UUID key,CustomOrderTransitionRequest request){calls++;user=actorId;this.key=key;transition=request;return new Transition(order(),replay);}
+        @Override public Transition findTransition(long actorId,long orderId,UUID key){calls++;user=actorId;this.key=key;return new Transition(order(),true);}
         @Override public CustomOrderPage list(Long userId,String status,int page){calls++;scope=userId;this.status=status;this.page=page;return new CustomOrderPage(List.of(order()),page,20,false);}
     }
 }

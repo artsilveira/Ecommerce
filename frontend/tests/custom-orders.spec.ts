@@ -6,7 +6,7 @@ const proposal = { id: 12, revisionNumber: 2, createdBy: 7, actorName: 'Operador
 const page1 = { quoteId: 9, quoteStatus: 'RESPONDED', latestRevision: 2, items: [proposal], page: 1, pageSize: 10, hasNext: false, validityDays: 7, depositPercentage: 50 }
 const hash = 'b'.repeat(64)
 const review = { quoteId: 9, revisionNumber: 2, fulfillmentMethod: 'PICKUP', recipientName: 'Bruno', productionPrice: 206.5, productionDays: 10, shippingFee: 0, total: 206.5, depositPercentage: 50, depositAmount: 103.25, balanceAmount: 103.25, validUntil: '2026-12-22T12:00:00Z', reviewHash: hash }
-const order = { id: 31, quoteId: 9, revisionNumber: 2, status: 'AWAITING_DEPOSIT', productType: 'MIRROR', specifications: 'Espelho dourado 50 x 70 cm.', fulfillmentMethod: 'PICKUP', recipientName: 'Bruno', productionPrice: 206.5, productionDays: 10, shippingFee: 0, total: 206.5, depositPercentage: 50, depositAmount: 103.25, balanceAmount: 103.25, createdAt: '2026-12-15T13:00:00Z', history: [{ newStatus: 'AWAITING_DEPOSIT', reason: 'Proposta versão 2 aprovada pelo cliente; encomenda aguardando sinal.', createdAt: '2026-12-15T13:00:00Z' }] }
+const order = { id: 31, quoteId: 9, revisionNumber: 2, status: 'AWAITING_DEPOSIT', productType: 'MIRROR', specifications: 'Espelho dourado 50 x 70 cm.', fulfillmentMethod: 'PICKUP', recipientName: 'Bruno', productionPrice: 206.5, productionDays: 10, shippingFee: 0, total: 206.5, depositPercentage: 50, depositAmount: 103.25, balanceAmount: 103.25, createdAt: '2026-12-15T13:00:00Z', productionStartedAt: null, expectedReadyDate: null, payments: [], history: [{ newStatus: 'AWAITING_DEPOSIT', reason: 'Proposta versão 2 aprovada pelo cliente; encomenda aguardando sinal.', createdAt: '2026-12-15T13:00:00Z' }] }
 async function setup(page: Page, role = 'CUSTOMER', proposals: object = page1) {
   await page.route('**/api/auth/me', route => route.fulfill({ json: { user: { ...user, role }, csrfToken: 'csrf-approval' } }))
   await page.route('**/api/categories', route => route.fulfill({ json: [] }))
@@ -14,7 +14,7 @@ async function setup(page: Page, role = 'CUSTOMER', proposals: object = page1) {
   await page.route('**/api/checkout/options', route => route.fulfill({ json: { pickupFee: 0, centralFee: 15, neighborhoodsFee: 25 } }))
   await page.route('**/api/**/quotes/9', route => route.fulfill({ json: quote }))
   await page.route('**/api/**/quotes/9/proposals?*', route => route.fulfill({ json: proposals }))
-  await page.route('**/api/**/custom-orders/31', route => route.fulfill({ json: role === 'ADMIN' ? { ...order, customer: quote.customer, history: [{ ...order.history[0], performedBy: 'Bruno' }] } : order }))
+  await page.route('**/api/**/custom-orders/31', route => route.fulfill({ json: role === 'ADMIN' ? { ...order, customer: quote.customer, allowedTransitions: [], history: [{ ...order.history[0], performedBy: 'Bruno' }] } : order }))
 }
 test('cliente revisa sinal e saldo, aprova uma vez e acompanha a encomenda', async ({ page }) => {
   await setup(page); let approvals = 0; let key = ''
@@ -104,4 +104,71 @@ test('admin lista encomendas por situação e vê cliente e histórico', async (
   await expect(page.getByText('bruno@exemplo.test')).toBeVisible()
   await expect(page.getByText(/Bruno$/).last()).toBeVisible()
   await expect(page.getByText('Aguardando o pagamento simulado do sinal pelo cliente.')).toBeVisible()
+})
+test('cliente paga o sinal, a produção começa e depois paga o saldo', async ({ page }) => {
+  await setup(page); const keys: string[] = []; let current: object = order
+  const deposit = { id: 1, customOrderId: 31, installment: 'DEPOSIT', paymentMethod: 'PIX', status: 'APPROVED', amount: 103.25, createdAt: '2026-12-15T14:00:00Z' }
+  const producing = { ...order, status: 'IN_PRODUCTION', productionStartedAt: '2026-12-15T14:00:00Z', expectedReadyDate: '2026-12-29', payments: [deposit] }
+  await page.unroute('**/api/**/custom-orders/31')
+  await page.route('**/api/custom-orders/31', route => route.fulfill({ json: current }))
+  await page.route('**/api/custom-orders/31/payments/simulate', async route => {
+    keys.push(route.request().headers()['idempotency-key'])
+    expect(route.request().headers()['x-csrf-token']).toBe('csrf-approval')
+    expect(route.request().postDataJSON()).toEqual({ paymentMethod: 'PIX', outcome: 'APPROVED' })
+    await new Promise(resolve => setTimeout(resolve, 150))
+    return route.fulfill({ status: 201, json: { payment: deposit, order: producing, replayed: false } })
+  })
+  await page.goto('/#custom-order/31')
+  await expect(page.getByRole('heading', { name: 'Pagar sinal' })).toBeVisible()
+  await expect(page.getByText('Valor do sinal:')).toContainText('103,25')
+  await page.getByRole('button', { name: 'Simular pagamento do sinal' }).evaluate(button => { (button as HTMLButtonElement).click(); (button as HTMLButtonElement).click() })
+  await expect(page.getByText('Em produção', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText(/Previsão de conclusão: 29 de dezembro de 2026/)).toBeVisible()
+  await expect(page.getByText('Sinal · Aprovado · Pix')).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Sinal aprovado. A produção da sua peça começou.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Pagar sinal' })).toHaveCount(0)
+  expect(keys).toHaveLength(1); expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/)
+  expect(await page.evaluate(() => Object.keys(sessionStorage).filter(key => key.includes('payment')))).toEqual([])
+  current = { ...producing, status: 'AWAITING_BALANCE' }
+  await page.unroute('**/api/custom-orders/31/payments/simulate')
+  await page.route('**/api/custom-orders/31/payments/simulate', route => {
+    expect(route.request().postDataJSON()).toEqual({ paymentMethod: 'CARD', outcome: 'DECLINED' })
+    return route.fulfill({ status: 201, json: { payment: { ...deposit, id: 2, installment: 'BALANCE', paymentMethod: 'CARD', status: 'DECLINED', failureCode: 'SIMULATED_DECLINE' }, order: current, replayed: false } })
+  })
+  await page.getByRole('button', { name: 'Atualizar encomenda' }).click()
+  await expect(page.getByRole('heading', { name: 'Pagar saldo' })).toBeVisible()
+  await page.getByLabel('Forma de pagamento').selectOption('CARD')
+  await page.getByLabel('Resultado da simulação').selectOption('DECLINED')
+  await page.getByRole('button', { name: 'Simular pagamento do saldo' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Pagamento simulado recusado' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Pagar saldo' })).toBeVisible()
+})
+test('admin registra a próxima etapa com motivo e vê conflito quando a situação mudou', async ({ page }) => {
+  await setup(page, 'ADMIN'); const bodies: object[] = []; const keys: string[] = []
+  const producing = { ...order, status: 'IN_PRODUCTION', customer: quote.customer, productionStartedAt: '2026-12-15T14:00:00Z', expectedReadyDate: '2026-12-29', allowedTransitions: ['AWAITING_BALANCE'], payments: [], history: [] }
+  let current: object = producing
+  await page.unroute('**/api/**/custom-orders/31')
+  await page.route('**/api/admin/custom-orders/31', route => route.fulfill({ json: current }))
+  await page.route('**/api/admin/custom-orders/31/transitions', route => {
+    bodies.push(route.request().postDataJSON()); keys.push(route.request().headers()['idempotency-key'])
+    if (bodies.length === 1) return route.fulfill({ json: { order: { ...producing, status: 'AWAITING_BALANCE', allowedTransitions: [] }, replayed: false } })
+    current = { ...producing, status: 'COMPLETED', allowedTransitions: [] }
+    return route.fulfill({ status: 409, json: { error: 'CUSTOM_ORDER_STATUS_CHANGED', message: 'A situação da encomenda mudou. Atualize antes de continuar.' } })
+  })
+  await page.goto('/#admin/custom-order/31')
+  await expect(page.getByLabel('Próxima etapa')).toHaveValue('AWAITING_BALANCE')
+  await page.getByLabel('Motivo da atualização').fill('Peça pronta e conferida')
+  await page.getByRole('button', { name: 'Registrar etapa' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Etapa registrada' })).toBeVisible()
+  await expect(page.getByText('Aguardando o pagamento simulado do saldo pelo cliente.')).toBeVisible()
+  expect(bodies[0]).toEqual({ expectedStatus: 'IN_PRODUCTION', newStatus: 'AWAITING_BALANCE', reason: 'Peça pronta e conferida' })
+  expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/)
+  current = producing
+  await page.getByRole('button', { name: 'Atualizar encomenda' }).click()
+  await page.getByLabel('Motivo da atualização').fill('Segunda tentativa')
+  await page.getByRole('button', { name: 'Registrar etapa' }).click()
+  await expect(page.getByText('Concluída', { exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'A situação da encomenda mudou' })).toBeVisible()
+  await expect(page.getByText('Esta encomenda não possui avanço operacional disponível.')).toBeVisible()
+  expect(keys[1]).not.toBe(keys[0])
 })

@@ -2,6 +2,7 @@ package br.com.casadasmolduras.handler;
 import br.com.casadasmolduras.exception.*;
 import br.com.casadasmolduras.http.*;
 import br.com.casadasmolduras.model.*;
+import br.com.casadasmolduras.repository.CustomOrderPaymentRepository;
 import br.com.casadasmolduras.repository.CustomOrderRepository;
 import com.google.gson.Strictness;
 import com.google.gson.stream.*;
@@ -17,8 +18,8 @@ import java.util.logging.*;
 public class CustomOrderHandler implements HttpHandler{
     private static final Logger LOGGER=Logger.getLogger(CustomOrderHandler.class.getName());
     private static final String UUID_PATTERN="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
-    private final CustomOrderRepository orders;private final SessionGuard guard;private final boolean admin;
-    public CustomOrderHandler(CustomOrderRepository orders,SessionGuard guard,boolean admin){this.orders=orders;this.guard=guard;this.admin=admin;}
+    private final CustomOrderRepository orders;private final CustomOrderPaymentRepository payments;private final SessionGuard guard;private final boolean admin;
+    public CustomOrderHandler(CustomOrderRepository orders,CustomOrderPaymentRepository payments,SessionGuard guard,boolean admin){this.orders=orders;this.payments=payments;this.guard=guard;this.admin=admin;}
     @Override public void handle(HttpExchange exchange)throws IOException{
         try(exchange){
             exchange.getResponseHeaders().set("Cache-Control","no-store");
@@ -69,8 +70,25 @@ public class CustomOrderHandler implements HttpHandler{
                 if(!key.matches(UUID_PATTERN))throw new CheckoutException(400,"INVALID_IDEMPOTENCY_KEY","Chave UUID inválida.");
                 JsonResponse.send(exchange,200,orders.findByKey(userId,UUID.fromString(key)));return;
             }
-            long id=id(rest,"INVALID_CUSTOM_ORDER_ID","Identificador de encomenda inválido.");
-            allow(exchange,"GET");JsonResponse.send(exchange,200,orders.find(admin?null:user(exchange,false),id));return;
+            String[] parts=rest.split("/",-1);
+            long id=id(parts[0],"INVALID_CUSTOM_ORDER_ID","Identificador de encomenda inválido.");
+            if(parts.length==1){allow(exchange,"GET");JsonResponse.send(exchange,200,orders.find(admin?null:user(exchange,false),id));return;}
+            String section=admin?"transitions":"payments";
+            if(!parts[1].equals(section))throw notFound();
+            if(parts.length==2&&!admin){allow(exchange,"GET");JsonResponse.send(exchange,200,payments.list(user(exchange,false),id));return;}
+            if((!admin&&parts.length==3&&parts[2].equals("simulate"))||(admin&&parts.length==2)){
+                allow(exchange,"POST");long actor=user(exchange,true);UUID key=key(exchange);
+                if(admin){var result=orders.transition(actor,id,key,transition(exchange));JsonResponse.send(exchange,result.replayed()?200:201,result);}
+                else{var result=payments.simulate(actor,id,key,PaymentHandler.parse(exchange));JsonResponse.send(exchange,result.replayed()?200:201,result);}
+                return;
+            }
+            if(parts.length==4&&parts[2].equals("by-key")){
+                allow(exchange,"GET");long actor=user(exchange,false);
+                if(!parts[3].matches(UUID_PATTERN))throw new CheckoutException(400,"INVALID_IDEMPOTENCY_KEY","Chave UUID inválida.");
+                UUID key=UUID.fromString(parts[3]);
+                JsonResponse.send(exchange,200,admin?orders.findTransition(actor,id,key):payments.findByKey(actor,id,key));return;
+            }
+            throw notFound();
         }
         throw notFound();
     }
@@ -80,6 +98,31 @@ public class CustomOrderHandler implements HttpHandler{
     private void allow(HttpExchange exchange,String method)throws SQLException{
         if(!exchange.getRequestMethod().equals(method)){exchange.getResponseHeaders().set("Allow",method);throw new CheckoutException(405,"METHOD_NOT_ALLOWED","Método não permitido.");}
         if(admin)user(exchange,false);
+    }
+    private static UUID key(HttpExchange exchange){
+        List<String> keys=exchange.getRequestHeaders().getOrDefault("Idempotency-Key",List.of());
+        if(keys.size()!=1||!keys.getFirst().matches(UUID_PATTERN))throw new CheckoutException(400,"INVALID_IDEMPOTENCY_KEY","Informe uma chave UUID em Idempotency-Key.");
+        return UUID.fromString(keys.getFirst());
+    }
+    private static CustomOrderTransitionRequest transition(HttpExchange exchange)throws IOException{
+        String type=exchange.getRequestHeaders().getFirst("Content-Type");
+        if(type==null||!type.split(";",2)[0].strip().equalsIgnoreCase("application/json"))throw new CheckoutException(415,"UNSUPPORTED_MEDIA_TYPE","Envie application/json em UTF-8.");
+        byte[] bytes=exchange.getRequestBody().readNBytes(8193);
+        if(bytes.length>8192)throw new CheckoutException(413,"PAYLOAD_TOO_LARGE","Corpo excede 8 KiB.");
+        try{
+            String json=StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
+            Map<String,String> fields=new HashMap<>();
+            try(JsonReader reader=new JsonReader(new StringReader(json))){
+                reader.setStrictness(Strictness.STRICT);reader.beginObject();
+                while(reader.hasNext()){
+                    String name=reader.nextName();
+                    if(!Set.of("expectedStatus","newStatus","reason").contains(name)||fields.containsKey(name)||reader.peek()!=JsonToken.STRING)throw new IllegalArgumentException();
+                    fields.put(name,reader.nextString());
+                }
+                reader.endObject();if(reader.peek()!=JsonToken.END_DOCUMENT||fields.size()!=3)throw new IllegalArgumentException();
+            }
+            return new CustomOrderTransitionRequest(fields.get("expectedStatus"),fields.get("newStatus"),fields.get("reason"));
+        }catch(IOException|IllegalArgumentException|IllegalStateException e){throw new CheckoutException(400,"INVALID_CUSTOM_ORDER_TRANSITION","Informe situação esperada, nova situação e motivo de 1 a 500 caracteres.");}
     }
     private static long id(String value,String code,String message){
         try{if(!value.matches("[1-9][0-9]*"))throw new NumberFormatException();return Long.parseLong(value);}

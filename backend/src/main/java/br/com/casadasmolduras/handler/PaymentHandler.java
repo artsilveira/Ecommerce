@@ -63,7 +63,7 @@ public class PaymentHandler implements HttpHandler {
         } else if (byKey) JsonResponse.send(exchange, 200, payments.findByKey(userId, orderId, uuid(parts[6])));
         else JsonResponse.send(exchange, 200, payments.list(userId, orderId));
     }
-    private static PaymentRequest parse(HttpExchange exchange) throws IOException {
+    static PaymentRequest parse(HttpExchange exchange) throws IOException {
         String type = exchange.getRequestHeaders().getFirst("Content-Type");
         if (type == null || !type.split(";", 2)[0].strip().equalsIgnoreCase("application/json")) throw new CheckoutException(415, "UNSUPPORTED_MEDIA_TYPE", "Envie application/json em UTF-8.");
         byte[] bytes = exchange.getRequestBody().readNBytes(8193);

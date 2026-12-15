@@ -79,3 +79,7 @@ Privilégios aplicados na instância local em 15/12/2026 pelo pgAdmin conforme [
 ## Aprovação e encomendas
 
 Estrutura e privilégios em [CUSTOM-ORDERS-SETUP.sql](CUSTOM-ORDERS-SETUP.sql): completa as tabelas existentes custom_orders e custom_order_history (chave de idempotência, hash e verificação de sinal/saldo) e concede a ecommerce_app SELECT, INSERT apenas nas colunas de criação e USAGE nas sequências. Execução manual como proprietário no Query Tool de casa_das_molduras, antes de reiniciar Application. Não concede UPDATE, DELETE ou DDL. Contrato em [CUSTOM-ORDERS.md](CUSTOM-ORDERS.md).
+
+## Pagamentos de encomendas
+
+Índices e privilégios em [CUSTOM-ORDER-PAYMENTS-SETUP.sql](CUSTOM-ORDER-PAYMENTS-SETUP.sql), sobre a tabela existente custom_order_payments: SELECT, INSERT apenas nas colunas de registro, USAGE na sequência e UPDATE somente em custom_orders.status e custom_orders.production_started_at. Execução manual como proprietário no Query Tool de casa_das_molduras, depois de CUSTOM-ORDERS-SETUP.sql e antes de reiniciar Application. Contrato em [CUSTOM-ORDER-PAYMENTS.md](CUSTOM-ORDER-PAYMENTS.md).
