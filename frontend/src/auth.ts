@@ -1,0 +1,77 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+
+export interface User { id: number; name: string; email: string; role: string }
+interface Session { user: User; csrfToken: string }
+type AuthState =
+  | { status: 'checking' | 'anonymous' | 'error'; session: null }
+  | { status: 'authenticated'; session: Session }
+
+export class AuthError extends Error {
+  constructor(public status: number, public code: string, message: string) { super(message) }
+}
+
+async function authRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(`/api/auth/${path}`, { ...options, credentials: 'same-origin', cache: 'no-store' })
+  } catch {
+    throw new AuthError(0, 'NETWORK_ERROR', 'Não foi possível conectar. Verifique sua conexão e tente novamente.')
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({})) as { error?: string }
+    const code = body.error ?? 'UNKNOWN_ERROR'
+    const message = response.status === 401 ? 'Email ou senha inválidos, ou sessão expirada.'
+      : code === 'EMAIL_ALREADY_REGISTERED' ? 'Este email já está cadastrado. Entre na sua conta.'
+      : response.status === 403 ? 'Não foi possível validar a sessão. Atualize a página e tente novamente.'
+      : response.status === 400 ? 'Confira os dados informados. O cadastro exige nome, email válido e senha de 15 a 128 caracteres.'
+      : 'Não foi possível concluir a operação. Tente novamente em instantes.'
+    throw new AuthError(response.status, code, message)
+  }
+  if (response.status === 204) return undefined as T
+  return await response.json() as T
+}
+
+const jsonOptions = (body: object): RequestInit => ({
+  method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8' }, body: JSON.stringify(body),
+})
+
+export function registerCustomer(name: string, email: string, password: string) {
+  return authRequest<User>('register', jsonOptions({ name, email, password }))
+}
+
+export function useAuth() {
+  const [state, setState] = useState<AuthState>({ status: 'checking', session: null })
+  const generation = useRef(0)
+  const refresh = useCallback(async () => {
+    const current = ++generation.current
+    setState({ status: 'checking', session: null })
+    try {
+      const session = await authRequest<Session>('me')
+      if (generation.current === current) setState({ status: 'authenticated', session })
+    } catch (error) {
+      if (generation.current === current) setState({ status: error instanceof AuthError && error.status === 401 ? 'anonymous' : 'error', session: null })
+    }
+  }, [])
+  useEffect(() => {
+    void refresh()
+    return () => { generation.current++ }
+  }, [refresh])
+
+  async function signIn(email: string, password: string) {
+    const current = ++generation.current
+    const session = await authRequest<Session>('login', jsonOptions({ email, password }))
+    if (generation.current === current) setState({ status: 'authenticated', session })
+  }
+  async function signOut() {
+    if (!state.session) return
+    const current = ++generation.current
+    try {
+      await authRequest<void>('logout', { method: 'POST', headers: { 'X-CSRF-Token': state.session.csrfToken } })
+    } catch (error) {
+      if (!(error instanceof AuthError && error.status === 401)) throw error
+    }
+    if (generation.current === current) setState({ status: 'anonymous', session: null })
+  }
+  return { ...state, refresh, signIn, signOut }
+}
+export type Auth = ReturnType<typeof useAuth>

@@ -1,7 +1,35 @@
 package br.com.casadasmolduras;
 
+import br.com.casadasmolduras.handler.ProposalHandler;
+import br.com.casadasmolduras.repository.ProposalRepository;
+import br.com.casadasmolduras.config.ProposalSettings;
+import br.com.casadasmolduras.handler.QuoteHandler;
+import br.com.casadasmolduras.repository.QuoteRepository;
+import br.com.casadasmolduras.handler.InventoryHandler;
+import br.com.casadasmolduras.repository.InventoryRepository;
+import br.com.casadasmolduras.handler.AdminOrderHandler;
+import br.com.casadasmolduras.repository.AdminOrderRepository;
+import br.com.casadasmolduras.handler.PaymentHandler;
+import br.com.casadasmolduras.repository.PaymentRepository;
+import br.com.casadasmolduras.payment.SimulatedPaymentGateway;
+import br.com.casadasmolduras.handler.OrderHandler;
+import br.com.casadasmolduras.config.CheckoutSettings;
+import br.com.casadasmolduras.http.SessionGuard;
+import br.com.casadasmolduras.repository.OrderRepository;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.logging.Logger;
 import br.com.casadasmolduras.handler.CategoryHandler;
 import br.com.casadasmolduras.handler.ProductHandler;
+import br.com.casadasmolduras.handler.RegisterHandler;
+import br.com.casadasmolduras.handler.AuthHandler;
+import br.com.casadasmolduras.config.AuthSettings;
+import br.com.casadasmolduras.repository.SessionRepository;
+import br.com.casadasmolduras.service.AuthenticationService;
+import java.time.Clock;
+import br.com.casadasmolduras.repository.UserRepository;
+import br.com.casadasmolduras.security.PasswordHasher;
+import br.com.casadasmolduras.service.RegistrationService;
 import br.com.casadasmolduras.repository.CategoryRepository;
 import br.com.casadasmolduras.repository.ProductRepository;
 import com.sun.net.httpserver.HttpExchange;
@@ -23,6 +51,54 @@ public class Application {
         server.createContext("/api/categories", new CategoryHandler(new CategoryRepository()));
         server.createContext("/api/products", new ProductHandler(new ProductRepository()));
 
+        server.createContext("/api/auth/register", new RegisterHandler(
+            new RegistrationService(new UserRepository(), new PasswordHasher())
+        ));
+
+        var authentication = new AuthenticationService(new UserRepository(), new SessionRepository(), new PasswordHasher(), Clock.systemUTC());
+        var authSettings = AuthSettings.fromEnvironment();
+        AuthHandler authHandler = new AuthHandler(authentication, authSettings);
+        server.createContext("/api/auth/login", authHandler);
+        server.createContext("/api/auth/me", authHandler);
+        server.createContext("/api/auth/logout", authHandler);
+
+        var checkoutSettings = CheckoutSettings.fromEnvironment();
+        var orders = new OrderRepository(checkoutSettings);
+        var orderHandler = new OrderHandler(orders, new SessionGuard(authentication, authSettings), checkoutSettings);
+        server.createContext("/api/checkout", orderHandler);
+        var paymentHandler = new PaymentHandler(new PaymentRepository(orders, new SimulatedPaymentGateway()), new SessionGuard(authentication, authSettings));
+        server.createContext("/api/orders", exchange -> {
+            if (exchange.getRequestURI().getPath().matches("/api/orders/[^/]+/payments(?:/.*)?")) paymentHandler.handle(exchange);
+            else orderHandler.handle(exchange);
+        });
+        server.createContext("/api/admin/orders", new AdminOrderHandler(new AdminOrderRepository(orders), new SessionGuard(authentication, authSettings)));
+        server.createContext("/api/admin/inventory", new InventoryHandler(new InventoryRepository(), new SessionGuard(authentication, authSettings)));
+        var quotes = new QuoteRepository();
+        var proposals = new ProposalRepository(ProposalSettings.fromEnvironment());
+        var customerQuotes = new QuoteHandler(quotes, new SessionGuard(authentication, authSettings), false);
+        var adminQuotes = new QuoteHandler(quotes, new SessionGuard(authentication, authSettings), true);
+        var customerProposals = new ProposalHandler(proposals, new SessionGuard(authentication, authSettings), false);
+        var adminProposals = new ProposalHandler(proposals, new SessionGuard(authentication, authSettings), true);
+        server.createContext("/api/quotes", exchange -> {
+            if (exchange.getRequestURI().getPath().matches("/api/quotes/[^/]+/proposals(?:/.*)?")) customerProposals.handle(exchange);
+            else customerQuotes.handle(exchange);
+        });
+        server.createContext("/api/admin/quotes", exchange -> {
+            if (exchange.getRequestURI().getPath().matches("/api/admin/quotes/[^/]+/proposals(?:/.*)?")) adminProposals.handle(exchange);
+            else adminQuotes.handle(exchange);
+        });
+        var httpExecutor = Executors.newVirtualThreadPerTaskExecutor();
+        server.setExecutor(httpExecutor);
+        var expiration = Executors.newSingleThreadScheduledExecutor(task -> {
+            Thread thread = new Thread(task, "reservation-expiration"); thread.setDaemon(true); return thread;
+        });
+        expiration.scheduleWithFixedDelay(() -> {
+            try { orders.expirePending(); }
+            catch (Exception exception) { Logger.getLogger(Application.class.getName()).warning("Falha ao expirar reservas. Tipo: " + exception.getClass().getSimpleName()); }
+            try { proposals.expire(); }
+            catch (Exception exception) { Logger.getLogger(Application.class.getName()).warning("Falha ao expirar propostas. Tipo: " + exception.getClass().getSimpleName()); }
+        }, 0, 30, TimeUnit.SECONDS);
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> { expiration.shutdownNow(); server.stop(1); httpExecutor.shutdown(); }));
         server.start();
 
         System.out.println("Servidor iniciado em http://127.0.0.1:8080");

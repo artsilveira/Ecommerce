@@ -112,7 +112,38 @@ As cargas não são executadas automaticamente. Reexecução deve evitar duplica
 
 Validações transacionais de concorrência dependem da implementação dos serviços de pedidos, além das restrições do catálogo.
 
-## 7. Modelagem planejada
+## 7. Identidade e cadastro
+
+### users
+
+| Campo | Tipo | Nulo | Restrição/padrão |
+| --- | --- | --- | --- |
+| id | bigint | Não | GENERATED ALWAYS AS IDENTITY; PK |
+| name | varchar(150) | Não | Nome não vazio após trim |
+| email | varchar(254) | Não | Email não vazio após trim |
+| password_hash | text | Não | Hash não vazio; Argon2id codificado no cadastro |
+| role | varchar(20) | Não | DEFAULT CUSTOMER; CHECK IN ('CUSTOMER', 'ADMIN') |
+| is_active | boolean | Não | DEFAULT true |
+| created_at | timestamptz | Não | DEFAULT CURRENT_TIMESTAMP |
+
+Índice users_email_unique: UNIQUE em lower(trim(email)). A criação de cliente usa INSERT com ON CONFLICT nessa expressão e RETURNING id, name, email, role. A decisão de unicidade é atômica no PostgreSQL. O backend normaliza nome/email e aplica a política de senha antes do hashing.
+
+Permissões por coluna para ecommerce_app estão em docs/DATABASE-ACCESS.md. O papel não pode inserir role ou is_active pela operação de cadastro. O incremento de login acrescenta leitura de password_hash e is_active conforme docs/DATABASE-ACCESS.md. Cadastro não cria sessão automaticamente.
+
+### sessions
+
+| Campo | Tipo | Nulo | Restrição/padrão |
+| --- | --- | --- | --- |
+| id | bigint | Não | Identity; PK |
+| user_id | bigint | Não | FK users.id; ON DELETE RESTRICT |
+| token_hash | varchar(64) | Não | UNIQUE; SHA-256 do token opaco |
+| created_at | timestamptz | Não | DEFAULT CURRENT_TIMESTAMP |
+| expires_at | timestamptz | Não | CHECK > created_at |
+| revoked_at | timestamptz | Sim | CHECK nulo ou >= created_at |
+
+Índices em user_id e expires_at, além dos índices únicos de PK e token_hash. Login insere sessão válida por oito horas. Rotação e logout preenchem revoked_at; leitura autenticada exige conta ativa e sessão não revogada/não expirada. Token original não é persistido. Operações de rotação utilizam uma única transação.
+
+## 8. Domínios transacionais
 
 - Identidade: users e sessions; email único, hash de senha, perfil e expiração/revogação de sessão.
 - Compra: orders e order_items; cliente, modalidade, endereço, zona, taxa, total, idempotência, prazo de reserva e snapshots dos itens.
@@ -121,10 +152,50 @@ Validações transacionais de concorrência dependem da implementação dos serv
 - Personalização: quotes, quote_revisions e custom_orders; especificações, validade, aprovação, custos, sinal, saldo e produção.
 - Atendimento: support_requests; vínculo com pedido, motivo, análise e resolução.
 
-A modelagem física dessas entidades permanece pendente. Encomendas não consomem variações prontas. Taxa de entrega integra o total confirmado antes do cálculo do sinal. Histórico financeiro e operacional deve ser preservado.
+O detalhamento e a validação dessas estruturas acompanham os incrementos de implementação. O contrato de cadastro de users está definido na seção anterior. Encomendas não consomem variações prontas. Taxa de entrega integra o total confirmado antes do cálculo do sinal. Histórico financeiro e operacional deve ser preservado.
 
-## 8. Configuração e operação
+## 9. Configuração e operação
 
 Conexão local configurada por host, porta, nome do banco e credenciais externas ao código-fonte. A aplicação utiliza papel com permissões limitadas; provisionamento utiliza credencial administrativa separada.
 
 Backups são administrados pelo pgAdmin e devem possuir procedimento de restauração validado antes da operação com dados persistentes relevantes. Senhas e tokens não integram a documentação ou o conjunto público de demonstração.
+
+## 10. Contrato transacional de pedidos
+
+Estruturas inspecionadas no PostgreSQL existente. Nenhuma migração automática integra a implementação. Detalhamento operacional: docs/CHECKOUT.md.
+
+orders: id identity PK; user_id FK users.id; status varchar(30) DEFAULT PENDING_PAYMENT; fulfillment_method varchar(20); recipient_name varchar(150); delivery_address text nullable; delivery_zone varchar(30) nullable; subtotal numeric; shipping_fee numeric DEFAULT 0; total numeric; idempotency_key UUID; request_hash varchar(64); created_at timestamptz DEFAULT CURRENT_TIMESTAMP; reservation_expires_at timestamptz DEFAULT CURRENT_TIMESTAMP + interval '30 minutes'. UNIQUE(user_id, idempotency_key); total = subtotal + shipping_fee; retirada exige endereço/zona nulos e taxa zero; entrega exige endereço não vazio e zona CENTRAL ou NEIGHBORHOODS.
+
+order_items: id identity PK; order_id FK orders.id; product_variant_id FK product_variants.id; snapshots product_name varchar(160), sku varchar(80), material varchar(120), finish varchar(120), width_cm, height_cm, measurement_reference varchar(20); quantity positiva; unit_price positivo; line_total. UNIQUE(order_id, product_variant_id). A aplicação não insere line_total e calcula o valor da resposta a partir de quantity × unit_price.
+
+stock_movements: id identity PK; product_variant_id FK; order_id e performed_by opcionais; movement_type varchar(30); stock_delta e reserved_delta inteiros; reason obrigatório e não vazio; operation_key UUID UNIQUE; created_at timestamptz DEFAULT CURRENT_TIMESTAMP. Reserva: RESERVATION, stock_delta=0 e reserved_delta>0. Liberação: RESERVATION_RELEASE, stock_delta=0 e reserved_delta<0. Histórico não é excluído ao cancelar ou expirar.
+
+order_history: id identity PK; order_id FK; performed_by opcional; previous_status varchar(30) opcional; new_status varchar(30); reason obrigatório e não vazio; operation_key UUID UNIQUE; created_at timestamptz DEFAULT CURRENT_TIMESTAMP. Estado inicial sem previous_status exige PENDING_PAYMENT; demais transições exigem alteração de status.
+
+Criação registra snapshots, reserva e histórico em uma transação. Cancelamento e expiração alteram reserva e histórico atomicamente, com bloqueio do pedido e variações. Permissões por operação/coluna em docs/CHECKOUT-GRANTS.sql. Permissões aplicadas manualmente pelo pgAdmin na instância existente em 14/12/2026.
+
+## 11. Tentativas de pagamento
+
+payment_attempts: id bigint identity PK; order_id bigint FK orders.id; payment_method varchar(20) restrito a PIX/CARD; status varchar(20) restrito a APPROVED/DECLINED; amount numeric(12,2) positivo; idempotency_key UUID; request_hash varchar(64); failure_code varchar(50) opcional; created_at timestamptz DEFAULT CURRENT_TIMESTAMP.
+
+UNIQUE(order_id, idempotency_key). Índice parcial único idx_payment_attempts_one_approval sobre order_id quando status=APPROVED. Índice idx_payment_attempts_order_created_at sobre (order_id, created_at DESC). Aprovação exige failure_code nulo; recusa exige código não vazio.
+
+O valor é derivado de orders.total. Aprovação inclui tentativa, movimento SALE, baixa física, liberação de reserva e estado CONFIRMED na mesma transação. Recusa não muda estado ou prazo da reserva. O processamento bloqueia orders e variações, sem migração de schema. Permissões aplicadas por docs/PAYMENT-GRANTS.sql; contrato completo em docs/PAYMENTS.md.
+
+## 12. Operação administrativa de pedidos
+
+O perfil ADMIN em users.role autoriza consultas e transições operacionais. Nenhuma tabela nova é necessária. Cada transição registra responsável da sessão, estado anterior/novo, motivo, data e chave UUID em order_history. orders e order_history são atualizados atomicamente; uma falha no histórico reverte o status. operation_key é usado para detectar repetição por operador/pedido/conteúdo. As etapas exigem pagamento aprovado, respeitam a modalidade e não alteram estoque físico ou reservado. Permissão de leitura adicional em docs/ADMIN-ORDERS-GRANTS.sql; contrato em docs/ADMIN-ORDERS.md.
+
+## 13. Ajustes administrativos de estoque
+
+Sem alteração de estrutura. Ajustes usam stock_movements com tipo ADJUSTMENT, stock_delta não zero, reserved_delta zero, order_id nulo, performed_by da sessão e operation_key UUID único. Atualização física e auditoria são atômicas, com bloqueio da variação, preservação das reservas e proteção contra repetição. Histórico utiliza SELECT adicional conforme docs/INVENTORY-GRANTS.sql, aplicado na instância local em 15/12/2026. Contrato em docs/INVENTORY.md.
+
+## 14. Solicitações de orçamento
+
+quotes existente: id identity PK, user_id FK users.id, product_type FRAME/ARTWORK/MIRROR, medidas positivas, measurement_reference INTERNAL/EXTERNAL, desired_finish não vazio, requires_printing boolean, notes text, status padrão RECEIVED, cancellation_reason opcional e created_at. Espelho não admite impressão; cancelamento exige motivo. Colunas/restrições inspecionadas no pgAdmin em 15/12/2026.
+
+Adição aplicada na instância local em 15/12/2026: idempotency_key UUID nullable e UNIQUE(user_id,idempotency_key), preservando registros legados. Novas solicitações exigem chave na API. Nenhuma alteração em quote_revisions/custom_orders. Provisionamento manual em docs/QUOTES-SETUP.sql; contrato em docs/QUOTES.md.
+
+## 15. Propostas comerciais versionadas
+
+quote_revisions existente: identity PK, quote_id FK, created_by FK, revision_number positivo e UNIQUE(quote_id,revision_number), especificações/custos textuais, production_price positivo, production_days positivo, deposit_percentage entre zero exclusivo e 100, created_at e valid_until posterior à criação. Publicação grava revisão e status RESPONDED atomicamente; histórico é imutável. Não há alteração de estrutura neste incremento. Privilégios de runtime aplicados em 15/12/2026 conforme docs/PROPOSALS-GRANTS.sql; contrato em docs/PROPOSALS.md.

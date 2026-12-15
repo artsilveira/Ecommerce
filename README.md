@@ -1,18 +1,21 @@
 # Casa das Molduras
 
-Ecommerce de molduras, quadros e espelhos com backend Java sem framework web, persistência PostgreSQL e frontend planejado em React, TypeScript e Tailwind CSS.
+Ecommerce de molduras, quadros e espelhos com backend Java sem framework web, persistência PostgreSQL e frontend React, TypeScript e Tailwind CSS.
 
 ## Implementação atual
 
 - Projeto Maven com Java 27 e driver PostgreSQL JDBC 42.7.14.
 - Configuração de conexão por variáveis de ambiente.
+- POST /api/auth/register com validação e hashing Argon2id.
+- Login, usuário autenticado e logout com sessão PostgreSQL, cookie HttpOnly e CSRF.
 - Modelo e repositório de categorias ativas.
 - Verificação manual de consulta ao banco por DatabaseConnectionTest.
 - Servidor HTTP local com GET /health e resposta textual OK.
 - GET /api/categories com categorias ativas em JSON e tratamento de erros HTTP.
-- GET /api/products com paginação, categoria, preço inicial e disponibilidade.
+- GET /api/products com busca, categoria, preço, medidas, acabamento, ordenação e paginação.
+- GET /api/products/{id} com descrição, variações e imagens.
 
-O endpoint de saúde verifica a resposta do servidor HTTP. A consulta ao PostgreSQL é executada separadamente pela classe de verificação. Filtros de produtos, detalhes do produto e frontend permanecem planejados.
+O endpoint de saúde verifica a resposta do servidor HTTP. Frontend, autenticação, carrinho, checkout, pagamento simulado e operação administrativa de pedidos estão implementados. Gestão de estoque com consulta, histórico e ajustes auditados implementada e configurada na instância local; contrato em docs/INVENTORY.md.
 
 ## Estrutura
 
@@ -49,10 +52,117 @@ Serialização JSON: Gson 2.14.0. Após alterar pom.xml, recarregar o projeto Ma
 
 GET /api/products retorna HTTP 200 com items, page, pageSize e hasNext. Acesso público. Página inicial: 1; tamanho fixo: 12 produtos. GET /api/products?page=2 acessa a página seguinte. Página posterior ao catálogo retorna items: [] e hasNext: false. Não há contagem total nesta versão.
 
-Cada item contém id, name, slug, category (id, name e slug), startingPrice, available e featured. startingPrice é o menor preço entre todas as variações ativas, inclusive esgotadas; available indica se existe variação ativa com estoque físico superior ao reservado. O preço é serializado a partir de BigDecimal. Disponibilidade da listagem é informativa e deve ser revalidada no checkout.
+Cada item contém id, name, slug, category (id, name e slug), startingPrice, available e featured. startingPrice é o menor preço entre as variações ativas que atendem aos filtros de medidas/acabamento, inclusive esgotadas; available indica se alguma dessas variações possui estoque físico superior ao reservado. Sem filtros de variação, todas as variações ativas participam. O preço é serializado a partir de BigDecimal. Disponibilidade da listagem é informativa e deve ser revalidada no checkout.
 
-Produtos, categorias e variações inativos não participam da consulta. Produtos sem variações ativas não são listados; produtos com variações ativas esgotadas permanecem visíveis com available: false. Agrupamento por produto impede duplicação por variação; ordenação por ID torna a paginação determinística em um catálogo estável. A consulta busca até 13 registros para identificar a próxima página, retornando no máximo 12.
+Produtos, categorias e variações inativos não participam da consulta. Produtos sem variações ativas não são listados; produtos com variações ativas esgotadas permanecem visíveis com available: false. Agrupamento por produto impede duplicação por variação; ordenação utiliza ID como critério principal ou desempate, mantendo a paginação determinística em um catálogo estável. A consulta busca até 13 registros para identificar a próxima página, retornando no máximo 12.
 
-Parâmetro permitido: page, inteiro de 1 a 2147483647. Parâmetros desconhecidos, repetidos, vazios ou inválidos retornam HTTP 400 e error: INVALID_QUERY. POST e outros métodos retornam 405 com Allow: GET. Caminhos como /api/products/123 retornam 404; rota de detalhes ainda não implementada. Erros de banco/configuração retornam 500 com mensagem genérica.
+Parâmetros opcionais: page (inteiro de 1 a 2147483647, padrão 1), category (slug da categoria), q (busca por nome), sort (ordenação), minPrice e maxPrice (limites de preço), widthCm, heightCm e finish (seleção de variações). Slugs possuem de 1 a 120 caracteres, letras minúsculas ASCII e números, com hífens simples entre segmentos. Exemplos: molduras, quadros, espelhos e molduras-decorativas. A correspondência com categories.slug é exata. Parâmetros podem aparecer em qualquer ordem e são decodificados como UTF-8 antes da validação.
+
+Exemplos: /api/products?category=molduras e /api/products?page=2&category=quadros. Categoria válida inexistente ou inativa retorna página vazia com HTTP 200; o filtro é aplicado no SQL antes da paginação. Sem category, a listagem permanece sem filtro. O slug é vinculado por PreparedStatement, sem interpolação de entrada no SQL.
+
+Busca textual: q contém de 1 a 160 caracteres após remoção de espaços nas extremidades. Correspondência por trecho do nome, sem distinção entre maiúsculas e minúsculas. Acentos são significativos; não há extensão unaccent ou busca aproximada. Espaços internos são preservados. Ausência de q mantém a listagem sem busca; q vazio ou composto apenas por espaços retorna 400.
+
+Exemplos: /api/products?q=espelho e /api/products?category=molduras&q=essencial&page=1. Categoria e nome são combinados com AND antes da paginação. Sem resultados retorna items: [] e HTTP 200. A consulta usa POSITION e parâmetros JDBC; % e _ são caracteres literais, não curingas. Termos nunca são concatenados ao SQL.
+
+Ordenação: sort aceita id (padrão), price_asc e price_desc. Preço de ordenação corresponde a startingPrice, o menor preço das variações ativas selecionadas pelos filtros, inclusive esgotadas. Produtos com o mesmo preço são ordenados por ID crescente em ambas as direções. A ordenação é aplicada pelo PostgreSQL antes de LIMIT/OFFSET. Exemplos: /api/products?sort=price_asc e /api/products?category=molduras&q=essencial&sort=price_desc&page=1. Valores de ordenação são convertidos para enum e mapeados para trechos SQL fixos; entrada arbitrária não integra ORDER BY.
+
+Faixa de preço: minPrice e maxPrice são opcionais e inclusivos. Aplicam-se ao startingPrice do produto, não à existência de qualquer variação dentro da faixa. O agrupamento considera as variações ativas que atendem às medidas e ao acabamento selecionados; os limites são aplicados com HAVINe MIN(v.price), antes da ordenação e paginação.
+
+Formato monetário: de 0 a 9999999999.99, com até dez dígitos inteiros e duas casas decimais, usando ponto. Exemplos válidos: 50, 50.0 e 50.00. Valores negativos, vírgula, notação científica, espaços ou mais de duas casas retornam 400. Quando ambos são informados, minPrice deve ser menor ou igual a maxPrice. Ausência de um limite deixa esse lado aberto. Cálculo e vinculação JDBC usam BigDecimal.
+
+Exemplos: /api/products?minPrice=50&maxPrice=100 e /api/products?category=molduras&q=essencial&maxPrice=80&sort=price_asc. Filtros são validados pelo record ProductFilter, compartilhado entre handler e repositório. Uma faixa sem resultados retorna items: [] e HTTP 200.
+
+Filtros de variação: widthCm e heightCm são opcionais e comparam medidas exatas em centímetros. Valores entre 0.01 e 999999.99, com até seis dígitos inteiros e duas casas decimais, usando ponto. Largura e altura não são invertidas automaticamente; a referência INTERNAL/EXTERNAL permanece a cadastrada na variação.
+
+finish compara o acabamento completo sem distinção de maiúsculas/minúsculas, mantendo acentos significativos. Texto de 1 a 120 caracteres após remoção de espaços nas extremidades; espaços internos preservados. Exemplo: finish=Preto%20fosco.
+
+Medidas e acabamento são condições AND sobre a mesma variação ativa antes do agrupamento. Uma combinação sem correspondência retorna página vazia, mesmo quando cada atributo existe em variações diferentes. startingPrice e available descrevem apenas as variações correspondentes. A rota de detalhes continua retornando todas as variações ativas do produto.
+
+Exemplos: /api/products?widthCm=20&heightCm=30&finish=Preto%20fosco e /api/products?category=molduras&widthCm=20&heightCm=30&maxPrice=80&sort=price_asc. Todos os valores são vinculados por PreparedStatement.
+
+Parâmetros desconhecidos, repetidos (inclusive nomes equivalentes após decodificação), vazios ou inválidos retornam HTTP 400 com error: INVALID_QUERY. POST e outros métodos retornam 405 com Allow: GET. Erros de banco/configuração retornam 500 com mensagem genérica.
 
 Reiniciar Application após compilar; DB_URL, DB_USER e DB_PASSWORD devem estar configuradas nessa execução. O papel ecommerce_app utiliza as permissões SELECT já concedidas às tabelas de catálogo.
+
+## Detalhes de produto
+
+GET /api/products/{id} retorna um produto com id, name, slug, description, material, category, featured, variants e images. Variações ativas incluem SKU, medidas, referência de medida, acabamento, preço e availableQuantity (estoque físico menos reserva). Variações esgotadas permanecem na resposta com quantidade zero. Imagens são ordenadas por displayOrder e ID; ausência de imagens retorna [].
+
+ID inválido retorna HTTP 400 com INVALID_PRODUCT_ID. Produto inexistente, inativo, de categoria inativa ou sem variação ativa retorna HTTP 404 com PRODUCT_NOT_FOUND. A rota de detalhes não aceita parâmetros de consulta; parâmetros não vazios retornam 400. Caminhos com segmentos adicionais retornam 404.
+
+## Testes automatizados
+
+Testes JUnit 5 em backend/src/test/java verificam o contrato HTTP com servidor local em porta efêmera e repositório controlado. Cobertura: combinação de busca, categoria, faixa de preço, ordenação e página, caracteres especiais e limites de tamanho, decodificação de parâmetros, rejeição de entradas inválidas/repetidas, lista vazia, métodos HTTP, detalhes de produto e resposta genérica de erro. A suíte não utiliza credenciais nem altera o PostgreSQL; a consulta SQL real requer validação de integração separada.
+
+Execução pelo Maven: no diretório backend, executar mvn test ou usar a janela Maven do IntelliJ, Lifecycle → test. Após a alteração do pom.xml, recarregar o projeto Maven. Dependências de teste: JUnit Jupiter 5.13.4 e Maven Surefire 3.5.4.
+
+Teste de integração PostgreSQL: ProductRepositoryIntegrationTest executa apenas consultas SELECT no catálogo existente. Configurar DB_URL, DB_USER e DB_PASSWORD na execução do teste e manter dados estáveis durante a execução. A verificação compara filtros combinados, preço mínimo e disponibilidade com os detalhes das variações e confere ordenação por preço/desempate por ID. Sem credenciais ou catálogo ativo, a execução é marcada como abortada por pré-condição, sem falha. O teste não cria estrutura, não carrega dados e não modifica estoque.
+
+## Cadastro de clientes
+
+POST /api/auth/register recebe application/json em UTF-8, com exatamente name, email e password como strings. Campos desconhecidos (incluindo role), repetidos, ausentes, nulos ou de tipos diferentes são rejeitados. Limite do corpo: 16 KiB. JSON é validado em modo estrito, com rejeição de conteúdo adicional e UTF-8 malformado.
+
+name: de 1 a 150 caracteres após remoção de espaços nas extremidades, sem caracteres de controle. email: normalizado por remoção de espaços nas extremidades e conversão para minúsculas; formato ASCII local@dominio, domínio com ponto, até 254 caracteres e parte local até 64. Endereços internacionalizados e partes locais entre aspas não integram este contrato.
+
+password: de 15 a 128 pontos de código Unicode, sem truncamento ou remoção de espaços; sequências compostas apenas por espaços e substitutos Unicode isolados são rejeitados. Sem exigência de classes de caracteres. Esta etapa não inclui verificação de senhas comprometidas, MFA ou recuperação de conta.
+
+Password4j 1.8.4: Argon2id v19 com memória de 19456 KiB, duas iterações, paralelismo 1, saída de 32 bytes e salt aleatório de 16 bytes por senha. O banco recebe o hash codificado com parâmetros e salt. Senha e hash não integram a resposta ou os logs do cadastro. Parâmetros baseados na recomendação de armazenamento de senhas da OWASP: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
+
+Resposta 201: id, name, email e role. Cadastro público cria somente CUSTOMER por padrão do banco; não abre sessão automaticamente. Respostas usam Cache-Control: no-store. Email existente, inclusive com diferença de caixa ou espaços, retorna 409 com EMAIL_ALREADY_REGISTERED. A restrição única do PostgreSQL arbitra cadastros concorrentes; não há pré-consulta de disponibilidade.
+
+Erros: 400 INVALID_REGISTRATION para dados/corpo inválidos; 400 INVALID_QUERY para parâmetros na URL; 413 PAYLOAD_TOO_LARGE; 415 UNSUPPORTED_MEDIA_TYPE; 405 METHOD_NOT_ALLOWED com Allow: POST; 500 INTERNAL_SERVER_ERROR para falha de infraestrutura, sem detalhes internos.
+
+Permissões: aplicar os GRANT documentados em docs/DATABASE-ACCESS.md pelo pgAdmin antes de usar o cadastro com ecommerce_app. Recarregar Maven após alterar pom.xml e reiniciar Application com DB_URL, DB_USER e DB_PASSWORD.
+
+Exemplo de requisição no PowerShell, com identidade sintética:
+
+```powershell
+$body = @{
+    name = 'Cliente de Teste'
+    email = 'cliente@exemplo.test'
+    password = 'Uma frase longa de teste!'
+} | ConvertTo-Json
+
+Invoke-RestMethod -Method Post `
+    -Uri 'http://127.0.0.1:8080/api/auth/register' `
+    -ContentType 'application/json; charset=utf-8' `
+    -Body ([System.Text.Encoding]::UTF8.GetBytes($body))
+```
+
+O exemplo efetua uma gravação no banco configurado. Repetição com o mesmo email retorna conflito. O servidor permanece vinculado ao loopback; esta etapa não inclui publicação externa ou integração de login.
+
+## Login, sessão e logout
+
+POST /api/auth/login recebe email e password e retorna user e csrfToken, com cookie HttpOnly de oito horas. GET /api/auth/me consulta a sessão e retorna os dados públicos atuais do usuário. POST /api/auth/logout exige o cookie e X-CSRF-Token e retorna 204 após revogar a sessão.
+
+Configuração, contrato de erros, proteção de origem, atributos de cookie e teste PowerShell completo estão em [docs/AUTHENTICATION.md](docs/AUTHENTICATION.md). Aplicar as permissões de login/sessões de [docs/DATABASE-ACCESS.md](docs/DATABASE-ACCESS.md) pelo pgAdmin antes do teste com ecommerce_app.
+
+## Frontend do catálogo
+
+Interface React com TypeScript e Tailwind CSS em frontend/. Página inicial, catálogo com busca e filtros, paginação, detalhes de produto, cadastro, login, consulta da conta e logout conectados à API Java. Carrinho local persistente com seleção de variações, edição de quantidades e consulta atualizada de preços e estoque. Instruções de execução e validação: [docs/FRONTEND.md](docs/FRONTEND.md).
+
+## Checkout e pedidos
+
+Revisão autenticada com retirada ou entrega local, totais calculados no backend e confirmação idempotente. Criação de pedido e reserva de estoque são atômicas, com snapshots comerciais e auditoria. Consulta dos próprios pedidos, cancelamento antes do pagamento e expiração automática de reservas. Pagamento simulado implementado com Pix/cartão à vista, aprovação ou recusa, tentativas idempotentes e baixa transacional de estoque.
+
+Preparação de permissões, contratos HTTP, fluxo de teste e evidências: [docs/CHECKOUT.md](docs/CHECKOUT.md).
+
+## Pagamentos simulados
+
+POST /api/orders/{id}/payments/simulate registra uma tentativa simulada; GET /api/orders/{id}/payments consulta o histórico do próprio pedido. Aprovação confirma e baixa estoque; recusa preserva reserva e prazo original. Nenhuma cobrança externa ou coleta de dados bancários. Contratos, configuração e validação em [docs/PAYMENTS.md](docs/PAYMENTS.md).
+
+## Administração de pedidos
+
+Painel exclusivo para ADMIN com filtros, paginação, detalhes de recebimento e histórico. Transições de preparação até retirada/entrega e conclusão são validadas no backend, exigem pagamento aprovado e registram motivo e responsável em uma transação idempotente. As etapas não baixam estoque novamente. Contratos, configuração de acesso e evidências em [docs/ADMIN-ORDERS.md](docs/ADMIN-ORDERS.md).
+
+## Gestão de estoque
+
+Consulta administrativa por SKU/produto, filtros de estoque baixo, histórico e ajustes físicos idempotentes. Reduções respeitam reservas; saldo e auditoria são gravados atomicamente. Interface e API restritas a ADMIN. Contratos, testes e permissão adicional de leitura em [docs/INVENTORY.md](docs/INVENTORY.md).
+
+## Solicitações de orçamento
+
+Formulário de personalização, área de acompanhamento do cliente e fila administrativa de leitura implementados. Envios idempotentes, medidas internas/externas e análise manual sinalizada para tamanhos fora do padrão. Provisionamento aplicado na instância local em 15/12/2026 conforme [docs/QUOTES-SETUP.sql](docs/QUOTES-SETUP.sql); envio e consulta validados com API e PostgreSQL reais. Contrato e testes em [docs/QUOTES.md](docs/QUOTES.md). Propostas comerciais estão implementadas conforme o contrato específico; aprovação e encomendas pertencem ao incremento seguinte.
+
+## Propostas comerciais
+
+Publicação administrativa de revisões imutáveis com especificações, custos, preço calculado no servidor, prazo e validade; histórico disponível ao cliente. Controle de concorrência por versão e expiração periódica. Código e testes concluídos; permissões aplicadas na instância local em 15/12/2026 conforme [docs/PROPOSALS-GRANTS.sql](docs/PROPOSALS-GRANTS.sql). Publicação e consulta pelo cliente validadas com API e PostgreSQL reais. Contrato e evidências em [docs/PROPOSALS.md](docs/PROPOSALS.md).

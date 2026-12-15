@@ -4,6 +4,8 @@ import br.com.casadasmolduras.config.DatabaseConnection;
 import br.com.casadasmolduras.model.Category;
 import br.com.casadasmolduras.model.ProductPage;
 import br.com.casadasmolduras.model.ProductSummary;
+import br.com.casadasmolduras.model.ProductSort;
+import br.com.casadasmolduras.model.ProductFilter;
 import br.com.casadasmolduras.model.ProductDetail;
 import br.com.casadasmolduras.model.ProductImage;
 import br.com.casadasmolduras.model.ProductVariant;
@@ -21,10 +23,42 @@ public class ProductRepository {
     public static final int PAGE_SIZE = 12;
 
     public ProductPage findActivePage(int page) throws SQLException {
-        if (page < 1) {
-            throw new IllegalArgumentException("A página deve ser maior que zero.");
-        }
+        return findActivePage(page, null);
+    }
 
+    public ProductPage findActivePage(int page, String categorySlug) throws SQLException {
+        return findActivePage(page, categorySlug, null);
+    }
+
+    public ProductPage findActivePage(int page, String categorySlug, String searchTerm)
+            throws SQLException {
+        return findActivePage(page, categorySlug, searchTerm, ProductSort.ID);
+    }
+
+    public ProductPage findActivePage(
+            int page, String categorySlug, String searchTerm, ProductSort sort
+    ) throws SQLException {
+        return findActivePage(new ProductFilter(page, categorySlug, searchTerm, sort, null, null));
+    }
+
+    public ProductPage findActivePage(ProductFilter filter) throws SQLException {
+        if (filter == null) {
+            throw new IllegalArgumentException("Filtro obrigatório.");
+        }
+        int page = filter.page();
+        String categorySlug = filter.categorySlug();
+        String searchTerm = filter.searchTerm();
+        String orderBy = switch (filter.sort()) {
+            case ID -> "p.id ASC";
+            case PRICE_ASC -> "starting_price ASC, p.id ASC";
+            case PRICE_DESC -> "starting_price DESC, p.id ASC";
+        };
+
+        List<String> priceConditions = new ArrayList<>();
+        if (filter.minPrice() != null) priceConditions.add("MIN(v.price) >= ?");
+        if (filter.maxPrice() != null) priceConditions.add("MIN(v.price) <= ?");
+        String priceFilter = priceConditions.isEmpty()
+            ? "" : " HAVING " + String.join(" AND ", priceConditions) + "\n";
         String sql = """
             SELECT
                 p.id,
@@ -42,10 +76,13 @@ public class ProductRepository {
             WHERE p.is_active = true
               AND c.is_active = true
               AND v.is_active = true
+            """ + (categorySlug == null ? "" : " AND c.slug = ?\n")
+                + (searchTerm == null ? "" : " AND POSITION(LOWER(?) IN LOWER(p.name)) > 0\n")
+                + (filter.widthCm() == null ? "" : " AND v.width_cm = ?\n")
+                + (filter.heightCm() == null ? "" : " AND v.height_cm = ?\n")
+                + (filter.finish() == null ? "" : " AND LOWER(v.finish) = LOWER(?)\n") + """
             GROUP BY p.id, c.id
-            ORDER BY p.id
-            LIMIT ? OFFSET ?
-            """;
+            """ + priceFilter + " ORDER BY " + orderBy + "\n LIMIT ? OFFSET ?";
 
         List<ProductSummary> products = new ArrayList<>();
         long offset = ((long) page - 1) * PAGE_SIZE;
@@ -54,8 +91,30 @@ public class ProductRepository {
             Connection connection = DatabaseConnection.open();
             PreparedStatement statement = connection.prepareStatement(sql)
         ) {
-            statement.setInt(1, PAGE_SIZE + 1);
-            statement.setLong(2, offset);
+            int parameter = 1;
+            if (categorySlug != null) {
+                statement.setString(parameter++, categorySlug);
+            }
+            if (searchTerm != null) {
+                statement.setString(parameter++, searchTerm);
+            }
+            if (filter.widthCm() != null) {
+                statement.setBigDecimal(parameter++, filter.widthCm());
+            }
+            if (filter.heightCm() != null) {
+                statement.setBigDecimal(parameter++, filter.heightCm());
+            }
+            if (filter.finish() != null) {
+                statement.setString(parameter++, filter.finish());
+            }
+            if (filter.minPrice() != null) {
+                statement.setBigDecimal(parameter++, filter.minPrice());
+            }
+            if (filter.maxPrice() != null) {
+                statement.setBigDecimal(parameter++, filter.maxPrice());
+            }
+            statement.setInt(parameter++, PAGE_SIZE + 1);
+            statement.setLong(parameter, offset);
 
             try (ResultSet result = statement.executeQuery()) {
                 while (result.next()) {

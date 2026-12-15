@@ -3,15 +3,20 @@ package br.com.casadasmolduras.handler;
 import br.com.casadasmolduras.http.JsonResponse;
 import br.com.casadasmolduras.model.ProductPage;
 import br.com.casadasmolduras.model.ProductDetail;
+import br.com.casadasmolduras.model.ProductSort;
+import br.com.casadasmolduras.model.ProductFilter;
 import br.com.casadasmolduras.repository.ProductRepository;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
+import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.Optional;
@@ -19,6 +24,9 @@ import java.util.Optional;
 public class ProductHandler implements HttpHandler {
 
     private static final Logger LOGGER = Logger.getLogger(ProductHandler.class.getName());
+    private static final Set<String> LIST_PARAMETERS = Set.of(
+        "page", "category", "q", "sort", "minPrice", "maxPrice", "widthCm", "heightCm", "finish"
+    );
     private final ProductRepository repository;
 
     public ProductHandler(ProductRepository repository) {
@@ -72,51 +80,77 @@ public class ProductHandler implements HttpHandler {
         }
     }
 
-    private static int parsePage(String rawQuery) {
-        if (rawQuery == null || rawQuery.isEmpty()) {
-            return 1;
+    private static ProductFilter parseListQuery(String rawQuery) {
+        Map<String, String> parameters = new HashMap<>();
+
+        if (rawQuery != null && !rawQuery.isEmpty()) {
+            for (String parameter : rawQuery.split("&", -1)) {
+                String[] pair = parameter.split("=", 2);
+                if (pair.length != 2) {
+                    throw new IllegalArgumentException("Parâmetro sem valor.");
+                }
+
+                String name = URLDecoder.decode(pair[0], StandardCharsets.UTF_8);
+                String value = URLDecoder.decode(pair[1], StandardCharsets.UTF_8);
+                if (!LIST_PARAMETERS.contains(name)
+                        || value.isEmpty() || parameters.putIfAbsent(name, value) != null) {
+                    throw new IllegalArgumentException("Parâmetro desconhecido, vazio ou repetido.");
+                }
+            }
         }
 
-        String[] parameters = rawQuery.split("&", -1);
-        if (parameters.length != 1) {
-            throw new IllegalArgumentException("Parâmetros inválidos.");
+        String pageText = parameters.getOrDefault("page", "1");
+        if (!pageText.matches("[0-9]+")) {
+            throw new IllegalArgumentException("Página inválida.");
         }
-
-        String[] pair = parameters[0].split("=", 2);
-        if (pair.length != 2) {
-            throw new IllegalArgumentException("Parâmetro sem valor.");
-        }
-
-        String name = URLDecoder.decode(pair[0], StandardCharsets.UTF_8);
-        String value = URLDecoder.decode(pair[1], StandardCharsets.UTF_8);
-        if (!name.equals("page") || !value.matches("[0-9]+")) {
-            throw new IllegalArgumentException("Parâmetro inválido.");
-        }
-
-        int page = Integer.parseInt(value);
+        int page = Integer.parseInt(pageText);
         if (page < 1) {
             throw new IllegalArgumentException("Página inválida.");
         }
-        return page;
+
+        return new ProductFilter(
+            page,
+            parameters.get("category"),
+            parameters.get("q"),
+            ProductSort.fromParameter(parameters.getOrDefault("sort", "id")),
+            parsePrice(parameters.get("minPrice")),
+            parsePrice(parameters.get("maxPrice")),
+            parseDimension(parameters.get("widthCm")),
+            parseDimension(parameters.get("heightCm")),
+            parameters.get("finish")
+        );
+    }
+
+    private static BigDecimal parsePrice(String value) {
+        if (value == null) return null;
+        if (!value.matches("[0-9]{1,10}(?:\\.[0-9]{1,2})?")) {
+            throw new IllegalArgumentException("Preço deve usar ponto decimal e até duas casas.");
+        }
+        return new BigDecimal(value);
+    }
+    private static BigDecimal parseDimension(String value) {
+        if (value == null) return null;
+        if (!value.matches("[0-9]{1,6}(?:\\.[0-9]{1,2})?")) {
+            throw new IllegalArgumentException("Medida deve usar ponto decimal e até duas casas.");
+        }
+        return new BigDecimal(value);
     }
 
     private void handleList(HttpExchange exchange)
             throws IOException, SQLException {
 
-        int page;
-
+        ProductFilter query;
         try {
-            page = parsePage(exchange.getRequestURI().getRawQuery());
+            query = parseListQuery(exchange.getRequestURI().getRawQuery());
         } catch (IllegalArgumentException exception) {
             JsonResponse.send(exchange, 400, Map.of(
-                    "error", "INVALID_QUERY",
-                    "message",
-                    "Use somente page, uma única vez, com um inteiro positivo até 2147483647."
+                "error", "INVALID_QUERY",
+                "message", "Parâmetros inválidos. Use page, category, q, sort, minPrice, maxPrice, widthCm, heightCm e finish nos formatos documentados, sem repetir parâmetros."
             ));
             return;
         }
 
-        ProductPage products = repository.findActivePage(page);
+        ProductPage products = repository.findActivePage(query);
         JsonResponse.send(exchange, 200, products);
     }
 

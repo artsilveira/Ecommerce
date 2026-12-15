@@ -24,3 +24,10 @@ dist/
 # Operating system
 .DS_Store
 Thumbs.db
+
+# TypeScript incremental cache
+*.tsbuildinfo
+
+# Browser test output
+**/test-results/
+**/playwright-report/
