@@ -18,9 +18,9 @@ public class CustomOrderRepository {
         "READY_FOR_DELIVERY", "OUT_FOR_DELIVERY", "COMPLETED", "CANCELLED");
     private static final BigDecimal LIMIT = new BigDecimal("9999999999.99");
     private static final String SELECT = """
-        SELECT o.*, r.revision_number, r.specifications, q.product_type, u.name AS customer_name, u.email AS customer_email
+        SELECT o.*, r.revision_number, r.specifications, q.product_type, q.user_id AS customer_id, u.name AS customer_name, u.email AS customer_email
         FROM public.custom_orders o JOIN public.quote_revisions r ON r.id = o.quote_revision_id
-        JOIN public.quotes q ON q.id = o.quote_id JOIN public.users u ON u.id = o.user_id
+        JOIN public.quotes q ON q.id = o.quote_id JOIN public.users u ON u.id = q.user_id
         """;
     private final CheckoutSettings settings;
     public CustomOrderRepository(CheckoutSettings settings) { this.settings = settings; }
@@ -82,10 +82,11 @@ public class CustomOrderRepository {
             try {
                 lockKey(connection, userId, key);
                 String requestHash = CustomOrderHashes.submission(userId, quoteId, request, reviewHash);
-                try (PreparedStatement statement = connection.prepareStatement("SELECT id, request_hash FROM public.custom_orders WHERE user_id = ? AND idempotency_key = ?")) {
-                    statement.setLong(1, userId); statement.setObject(2, key);
+                try (PreparedStatement statement = connection.prepareStatement("SELECT o.id, o.request_hash, q.user_id FROM public.custom_orders o JOIN public.quotes q ON q.id = o.quote_id WHERE o.idempotency_key = ?")) {
+                    statement.setObject(1, key);
                     try (ResultSet result = statement.executeQuery()) {
                         if (result.next()) {
+                            if (result.getLong("user_id") != userId) throw new CheckoutException(409, "IDEMPOTENCY_CONFLICT", "Esta confirmação já está associada a outra aprovação.");
                             if (!requestHash.equals(result.getString("request_hash"))) throw new CheckoutException(409, "IDEMPOTENCY_CONFLICT", "Esta confirmação já está associada a outra aprovação.");
                             CustomOrder existing = detail(connection, userId, result.getLong("id"));
                             connection.commit(); return new Approval(existing, true);
@@ -97,17 +98,17 @@ public class CustomOrderRepository {
                 if (!review.reviewHash().equals(reviewHash)) throw new CheckoutException(409, "APPROVAL_CHANGED", "As condições da encomenda mudaram. Revise novamente antes de aprovar.");
                 long orderId;
                 try (PreparedStatement statement = connection.prepareStatement("""
-                    INSERT INTO public.custom_orders (quote_id, quote_revision_id, user_id, fulfillment_method, recipient_name, delivery_zone, delivery_address,
+                    INSERT INTO public.custom_orders (quote_id, quote_revision_id, fulfillment_method, recipient_name, delivery_zone, delivery_address,
                       production_price, production_days, shipping_fee, total, deposit_percentage, deposit_amount, balance_amount, idempotency_key, request_hash)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
                     """)) {
-                    statement.setLong(1, quoteId); statement.setLong(2, terms.revisionId()); statement.setLong(3, userId);
-                    statement.setString(4, request.fulfillmentMethod()); statement.setString(5, request.recipientName());
-                    statement.setString(6, request.deliveryZone()); statement.setString(7, request.deliveryAddress());
-                    statement.setBigDecimal(8, review.productionPrice()); statement.setInt(9, review.productionDays()); statement.setBigDecimal(10, review.shippingFee());
-                    statement.setBigDecimal(11, review.total()); statement.setBigDecimal(12, review.depositPercentage());
-                    statement.setBigDecimal(13, review.depositAmount()); statement.setBigDecimal(14, review.balanceAmount());
-                    statement.setObject(15, key); statement.setString(16, requestHash);
+                    statement.setLong(1, quoteId); statement.setLong(2, terms.revisionId());
+                    statement.setString(3, request.fulfillmentMethod()); statement.setString(4, request.recipientName());
+                    statement.setString(5, request.deliveryZone()); statement.setString(6, request.deliveryAddress());
+                    statement.setBigDecimal(7, review.productionPrice()); statement.setInt(8, review.productionDays()); statement.setBigDecimal(9, review.shippingFee());
+                    statement.setBigDecimal(10, review.total()); statement.setBigDecimal(11, review.depositPercentage());
+                    statement.setBigDecimal(12, review.depositAmount()); statement.setBigDecimal(13, review.balanceAmount());
+                    statement.setObject(14, key); statement.setString(15, requestHash);
                     try (ResultSet result = statement.executeQuery()) { result.next(); orderId = result.getLong(1); }
                 }
                 try (PreparedStatement statement = connection.prepareStatement("UPDATE public.quotes SET status = 'APPROVED' WHERE id = ? AND status = 'RESPONDED'")) {
@@ -128,7 +129,7 @@ public class CustomOrderRepository {
             connection.setReadOnly(true); connection.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ); connection.setAutoCommit(false);
             try {
                 long id;
-                try (PreparedStatement statement = connection.prepareStatement("SELECT id FROM public.custom_orders WHERE quote_id = ?" + (userId == null ? "" : " AND user_id = ?"))) {
+                try (PreparedStatement statement = connection.prepareStatement("SELECT o.id FROM public.custom_orders o JOIN public.quotes q ON q.id = o.quote_id WHERE o.quote_id = ?" + (userId == null ? "" : " AND q.user_id = ?"))) {
                     statement.setLong(1, quoteId); if (userId != null) statement.setLong(2, userId);
                     try (ResultSet result = statement.executeQuery()) { if (!result.next()) throw notFound(); id = result.getLong(1); }
                 }
@@ -142,7 +143,7 @@ public class CustomOrderRepository {
             try {
                 lockKey(connection, userId, key);
                 long id;
-                try (PreparedStatement statement = connection.prepareStatement("SELECT id FROM public.custom_orders WHERE user_id = ? AND idempotency_key = ?")) {
+                try (PreparedStatement statement = connection.prepareStatement("SELECT o.id FROM public.custom_orders o JOIN public.quotes q ON q.id = o.quote_id WHERE q.user_id = ? AND o.idempotency_key = ?")) {
                     statement.setLong(1, userId); statement.setObject(2, key);
                     try (ResultSet result = statement.executeQuery()) { if (!result.next()) throw notFound(); id = result.getLong(1); }
                 }
@@ -156,7 +157,7 @@ public class CustomOrderRepository {
             connection.setReadOnly(true); connection.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ); connection.setAutoCommit(false);
             try {
                 List<String> where = new ArrayList<>(); List<Object> args = new ArrayList<>();
-                if (userId != null) { where.add("o.user_id = ?"); args.add(userId); }
+                if (userId != null) { where.add("q.user_id = ?"); args.add(userId); }
                 if (status != null) { where.add("o.status = ?"); args.add(status); }
                 String sql = SELECT + (where.isEmpty() ? "" : " WHERE " + String.join(" AND ", where)) + " ORDER BY o.id DESC LIMIT 21 OFFSET ?";
                 List<CustomOrder> items = new ArrayList<>();
@@ -173,7 +174,7 @@ public class CustomOrderRepository {
     }
 
     static CustomOrder detail(Connection connection, Long userId, long id) throws SQLException {
-        try (PreparedStatement statement = connection.prepareStatement(SELECT + " WHERE o.id = ?" + (userId == null ? "" : " AND o.user_id = ?"))) {
+        try (PreparedStatement statement = connection.prepareStatement(SELECT + " WHERE o.id = ?" + (userId == null ? "" : " AND q.user_id = ?"))) {
             statement.setLong(1, id); if (userId != null) statement.setLong(2, userId);
             try (ResultSet result = statement.executeQuery()) {
                 if (!result.next()) throw notFound();
@@ -198,8 +199,8 @@ public class CustomOrderRepository {
             result.getString("specifications"), result.getString("fulfillment_method"), result.getString("recipient_name"), result.getString("delivery_zone"),
             result.getString("delivery_address"), result.getBigDecimal("production_price"), result.getInt("production_days"), result.getBigDecimal("shipping_fee"),
             result.getBigDecimal("total"), result.getBigDecimal("deposit_percentage"), result.getBigDecimal("deposit_amount"), result.getBigDecimal("balance_amount"),
-            result.getObject("created_at", OffsetDateTime.class).toInstant().toString(),
-            admin ? new CustomOrder.Customer(result.getLong("user_id"), result.getString("customer_name"), result.getString("customer_email")) : null, history);
+            result.getObject("accepted_at", OffsetDateTime.class).toInstant().toString(),
+            admin ? new CustomOrder.Customer(result.getLong("customer_id"), result.getString("customer_name"), result.getString("customer_email")) : null, history);
     }
     static void history(Connection connection, long orderId, Long userId, String previous, String next, String reason) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement("INSERT INTO public.custom_order_history (custom_order_id, performed_by, previous_status, new_status, reason, operation_key) VALUES (?, ?, ?, ?, ?, ?)")) {
@@ -208,7 +209,7 @@ public class CustomOrderRepository {
         }
     }
     private static void lockKey(Connection connection, long userId, UUID key) throws SQLException {
-        try (PreparedStatement statement = connection.prepareStatement("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))")) { statement.setString(1, "custom:" + userId + ":" + key); statement.executeQuery().close(); }
+        try (PreparedStatement statement = connection.prepareStatement("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))")) { statement.setString(1, "custom:" + key); statement.executeQuery().close(); }
     }
     private static CheckoutException expired() { return new CheckoutException(409, "PROPOSAL_EXPIRED", "A validade desta proposta terminou. Solicite uma nova versão à loja."); }
     private static CheckoutException quoteNotFound() { return new CheckoutException(404, "QUOTE_NOT_FOUND", "Solicitação de orçamento não encontrada."); }

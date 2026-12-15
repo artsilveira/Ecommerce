@@ -12,15 +12,15 @@ A aprovação da proposta registra a aprovação das especificações da versão
 
 ## Persistência e permissões
 
-Estruturas novas, criadas por [CUSTOM-ORDERS-SETUP.sql](CUSTOM-ORDERS-SETUP.sql) em uma transação:
+custom_orders e custom_order_history já existiam na instância, sem registros, conforme inspeção de 15/12/2026. [CUSTOM-ORDERS-SETUP.sql](CUSTOM-ORDERS-SETUP.sql) não recria as tabelas; em uma transação, completa custom_orders e concede os privilégios de runtime.
 
-custom_orders: id identity PK; quote_id e quote_revision_id com FK composta para quote_revisions(quote_id, id); user_id FK users.id; status padrão AWAITING_DEPOSIT; fulfillment_method, recipient_name, delivery_zone e delivery_address com as mesmas regras de orders; snapshots production_price, production_days e deposit_percentage da revisão aprovada; shipping_fee, total, deposit_amount e balance_amount; idempotency_key UUID; request_hash; created_at.
+custom_orders existente: id identity PK; quote_id UNIQUE e quote_revision_id com FK composta para quote_revisions(quote_id, id); status padrão AWAITING_DEPOSIT; fulfillment_method, recipient_name, delivery_zone e delivery_address com as regras de orders; snapshots production_price, production_days e deposit_percentage; shipping_fee; total = production_price + shipping_fee; deposit_amount e balance_amount; accepted_at; production_started_at opcional, posterior a accepted_at. O cliente é o proprietário do orçamento (quotes.user_id); a tabela não possui user_id.
 
-Restrições: UNIQUE(quote_id) e UNIQUE(quote_revision_id) garantem no máximo uma encomenda por orçamento; UNIQUE(user_id, idempotency_key); total = production_price + shipping_fee; deposit_amount + balance_amount = total; sinal positivo e saldo não negativo; retirada sem zona/endereço e taxa zero; entrega com zona CENTRAL ou NEIGHBORHOODS e endereço não vazio. Situações previstas: AWAITING_DEPOSIT, IN_PRODUCTION, AWAITING_BALANCE, READY_FOR_PICKUP, READY_FOR_DELIVERY, OUT_FOR_DELIVERY, COMPLETED e CANCELLED.
+Acréscimos do script: idempotency_key UUID UNIQUE; request_hash com 64 caracteres; custom_orders_amounts_check exigindo sinal positivo, saldo não negativo e deposit_amount + balance_amount = total quando preenchidos; índices por situação e por histórico da encomenda. As colunas novas são anuláveis para preservar a estrutura existente; a aplicação sempre as preenche.
 
-custom_order_history: id identity PK; custom_order_id FK; performed_by opcional; previous_status opcional; new_status; reason não vazio; operation_key UUID UNIQUE; created_at. Estado inicial sem previous_status exige AWAITING_DEPOSIT; demais registros exigem mudança de situação.
+custom_order_history existente: id identity PK; custom_order_id FK; performed_by opcional; previous_status opcional; new_status; reason não vazio; operation_key UUID UNIQUE; created_at. Estado inicial sem previous_status exige AWAITING_DEPOSIT.
 
-ecommerce_app recebe SELECT nas duas tabelas, INSERT apenas nas colunas de criação e USAGE nas sequências custom_orders_id_seq e custom_order_history_id_seq. status não é inserível pelo papel de runtime. Não há UPDATE, DELETE ou DDL. A atualização de quotes.status para APPROVED reutiliza o privilégio de [PROPOSALS-GRANTS.sql](PROPOSALS-GRANTS.sql). Pré-condição: UNIQUE(quote_id, id) em quote_revisions, confirmado na inspeção de 15/12/2026; se ausente, o script falha sem alterar o banco.
+ecommerce_app recebe SELECT nas duas tabelas, INSERT apenas nas colunas de criação e USAGE nas sequências custom_orders_id_seq e custom_order_history_id_seq. status, accepted_at e production_started_at não são inseríveis pelo papel de runtime. Não há UPDATE, DELETE ou DDL. A atualização de quotes.status para APPROVED reutiliza o privilégio de [PROPOSALS-GRANTS.sql](PROPOSALS-GRANTS.sql).
 
 ## API
 
@@ -62,7 +62,7 @@ reviewHash resume cliente, orçamento, revisão, escolhas de recebimento, preço
 
 ## Aprovação, concorrência e recuperação
 
-A aprovação adquire bloqueio consultivo da chave do cliente e consulta a chave. Mesma chave e mesmo conteúdo retornam a encomenda existente com 200 e replayed true; mesma chave com outro conteúdo recebe 409 IDEMPOTENCY_CONFLICT.
+A aprovação adquire bloqueio consultivo da chave e a consulta. Chave registrada para orçamento de outro cliente recebe 409 IDEMPOTENCY_CONFLICT. Mesma chave e mesmo conteúdo retornam a encomenda existente com 200 e replayed true; mesma chave com outro conteúdo recebe 409 IDEMPOTENCY_CONFLICT.
 
 Em seguida bloqueia o orçamento com SELECT FOR UPDATE e revalida: orçamento do cliente em RESPONDED, última versão igual a revisionNumber e valid_until posterior ao relógio do banco. A gravação da encomenda, a mudança do orçamento para APPROVED e o histórico inicial ocorrem em uma transação; falha em qualquer etapa desfaz as demais. Aprovações concorrentes com chaves diferentes resultam em uma encomenda e 409 QUOTE_ALREADY_APPROVED para as demais. As restrições UNIQUE do banco são a proteção final.
 
@@ -91,9 +91,9 @@ Rotas #custom-orders, #custom-order/{id}, #admin/custom-orders e #admin/custom-o
 Execução em 15/12/2026, em ambiente de desenvolvimento com JDK 21 (compilação com release 21 por indisponibilidade do JDK 27 nesse ambiente):
 
 - Suíte Java: 366 testes, nenhuma falha, um teste de catálogo abortado por ausência de credenciais. 17 testes HTTP novos de encomendas: escopo da sessão, CSRF/origem, papel ADMIN, chave e hash obrigatórios, corpo estrito, consultas inválidas, ocultação de SQL e arredondamento do sinal.
-- Sete testes JDBC de encomendas aprovados em PostgreSQL 16 descartável com CUSTOM-ORDERS-SETUP.sql aplicado: criação única com sinal/saldo e histórico, replay e conflito de chave, taxa de entrega antes do sinal, seis aprovações concorrentes gerando uma encomenda, versão desatualizada, validade encerrada, orçamento alheio/sem proposta/cancelado, mudança de taxa entre revisão e aprovação, rollback conjunto com falha injetada e ausência de UPDATE/DELETE para o papel de runtime.
+- Sete testes JDBC de encomendas aprovados em PostgreSQL 16 descartável com CUSTOM-ORDERS-SETUP.sql aplicado: criação única com sinal/saldo e histórico, replay e conflito de chave, taxa de entrega antes do sinal, seis aprovações concorrentes gerando uma encomenda, versão desatualizada, validade encerrada, orçamento alheio/sem proposta/cancelado, mudança de taxa entre revisão e aprovação, rollback conjunto com falha injetada, sobre réplica da estrutura existente (custom-orders-fixture.sql) e ausência de UPDATE/DELETE para o papel de runtime.
 - Suíte frontend: 61 testes Playwright aprovados, cinco novos de aprovação e encomendas, incluindo clique duplo, perda de resposta com recarga, proposta vencida no servidor e layout de 360 pixels.
 
 Pendente na instância local: executar o script, reiniciar Application e validar a jornada com o orçamento nº 1.
 
-Teste JDBC opt-in: CUSTOM_ORDER_TEST_ALLOW_WRITES=isolated, classe CustomOrderRepositoryIntegrationTest. Utiliza exclusivamente 127.0.0.1:55443/postgres, proprietário custom_order_test_owner e papel limitado ecommerce_app. Cluster novo e descartável deve receber quotes-fixture.sql, QUOTES-SETUP.sql, proposals-fixture.sql, PROPOSALS-GRANTS.sql e CUSTOM-ORDERS-SETUP.sql, nessa ordem. Não executar no banco da loja.
+Teste JDBC opt-in: CUSTOM_ORDER_TEST_ALLOW_WRITES=isolated, classe CustomOrderRepositoryIntegrationTest. Utiliza exclusivamente 127.0.0.1:55443/postgres, proprietário custom_order_test_owner e papel limitado ecommerce_app. Cluster novo e descartável deve receber quotes-fixture.sql, QUOTES-SETUP.sql, proposals-fixture.sql, PROPOSALS-GRANTS.sql, custom-orders-fixture.sql e CUSTOM-ORDERS-SETUP.sql, nessa ordem. Não executar no banco da loja.
