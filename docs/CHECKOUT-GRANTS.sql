@@ -1,5 +1,3 @@
--- Executar no pgAdmin, conectado ao banco casa_das_molduras como proprietário.
--- Permissões adicionais para checkout, cancelamento e expiração de reservas.
 GRANT SELECT ON TABLE public.orders, public.order_items TO ecommerce_app;
 GRANT INSERT (user_id, fulfillment_method, recipient_name, delivery_zone, delivery_address, subtotal, shipping_fee, total, idempotency_key, request_hash)
     ON TABLE public.orders TO ecommerce_app;

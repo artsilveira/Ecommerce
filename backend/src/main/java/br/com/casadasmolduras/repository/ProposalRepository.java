@@ -92,7 +92,6 @@ public class ProposalRepository {
                     """);var result=statement.executeQuery()){while(result.next())candidates.add(result.getLong(1));}
                 int updated=0;
                 for(long id:candidates){
-                    // Fresh statement after the quote lock: do not expire a concurrently renewed proposal.
                     try(var statement=connection.prepareStatement("""
                         UPDATE public.quotes SET status='EXPIRED' WHERE id=? AND status='RESPONDED'
                         AND (SELECT valid_until<=statement_timestamp() FROM public.quote_revisions WHERE quote_id=? ORDER BY revision_number DESC LIMIT 1)

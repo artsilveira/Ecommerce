@@ -18,7 +18,6 @@ function readCart(): { items: CartItem[]; warning: string } {
     for (const item of parsed.items) {
       if (!item || typeof item !== 'object' || !positiveId(item.productId) || !positiveId(item.variantId) || !positiveId(item.quantity) || item.quantity > MAX_QUANTITY || seen.has(item.variantId)) throw Error()
       seen.add(item.variantId)
-      // Stored prices, names and any additional fields are deliberately ignored.
       items.push({ productId: item.productId, variantId: item.variantId, quantity: item.quantity })
     }
     return { items, warning: '' }
@@ -110,7 +109,6 @@ export function useCartProducts(items: CartItem[]) {
   return { products: state.ids === ids ? state.products : {}, loading: state.ids !== ids || state.loading, refresh: () => setRevision(value => value + 1) }
 }
 
-// Price is informational here; the backend must independently revalidate during checkout.
 export const toCents = (price: number) => BigInt(Math.round(price * 100))
 export function currencyCents(cents: bigint) {
   const fraction = (cents % 100n).toString().padStart(2, '0')

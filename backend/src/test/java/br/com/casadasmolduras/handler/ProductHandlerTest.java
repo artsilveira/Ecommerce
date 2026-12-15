@@ -131,8 +131,6 @@ class ProductHandlerTest {
         "category=x%27%20OR%201%3D1--", "category=%252Fmolduras"
     })
     void rejectsInvalidQueriesBeforeDatabaseAccess(String query) throws Exception {
-        // Invalid percent escapes cannot be represented by URI.create; use a
-        // syntactically valid URI that decodes to an invalid parameter instead.
         if (query.equals("page=%ZZ")) query = "page=%25ZZ";
         var response = request("/api/products?" + query, "GET");
         assertEquals(400, response.statusCode());

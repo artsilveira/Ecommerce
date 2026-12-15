@@ -11,7 +11,6 @@ import java.util.concurrent.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-/** Opt-in write verification. Requires a disposable fixture, never the store database. */
 class InventoryRepositoryIntegrationTest {
     static final String URL = "jdbc:postgresql://127.0.0.1:55439/postgres";
     static Connection owner() throws SQLException { return DriverManager.getConnection(URL, "inventory_test_owner", ""); }

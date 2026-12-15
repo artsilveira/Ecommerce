@@ -1,4 +1,3 @@
--- Disposable PostgreSQL fixture for QuoteRepositoryIntegrationTest only.
 CREATE TABLE public.users (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name varchar(150) NOT NULL, email varchar(254) NOT NULL);
 CREATE TABLE public.quotes (id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
 user_id bigint NOT NULL,

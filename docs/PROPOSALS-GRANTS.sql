@@ -1,5 +1,3 @@
--- pgAdmin: executar em casa_das_molduras com conexão de proprietário.
--- Publicação de propostas e expiração; sem alteração da estrutura.
 BEGIN;
 GRANT SELECT ON TABLE public.quote_revisions TO ecommerce_app;
 GRANT INSERT (quote_id, created_by, revision_number, specifications, cost_breakdown, production_price,

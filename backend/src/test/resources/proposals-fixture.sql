@@ -1,4 +1,3 @@
--- Disposable fixture only; load after quotes-fixture.sql and QUOTES-SETUP.sql.
 CREATE TABLE public.quote_revisions (id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
 quote_id bigint NOT NULL,
 created_by bigint NOT NULL,

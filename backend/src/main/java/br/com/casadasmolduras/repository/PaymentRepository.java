@@ -49,7 +49,6 @@ public class PaymentRepository {
                     }
                     if (quantities.isEmpty()) throw new SQLException("Pedido sem itens.", "23514");
                 }
-                // Locks can wait past the deadline. Check the database clock again before any payment write.
                 ensureWithinDeadline(connection, orderId);
                 long paymentId;
                 try (PreparedStatement statement = connection.prepareStatement("INSERT INTO public.payment_attempts (order_id, payment_method, status, amount, idempotency_key, request_hash, failure_code) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id")) {

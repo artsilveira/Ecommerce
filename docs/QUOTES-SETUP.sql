@@ -1,5 +1,3 @@
--- Provisionamento manual no pgAdmin, em casa_das_molduras, como proprietário.
--- Preserva solicitações existentes: a chave permanece nula nos registros legados.
 BEGIN;
 ALTER TABLE public.quotes ADD COLUMN idempotency_key uuid;
 ALTER TABLE public.quotes ADD CONSTRAINT quotes_user_idempotency_key UNIQUE (user_id, idempotency_key);

@@ -14,7 +14,6 @@ export default defineConfig({
         target: backendOrigin,
         configure(proxy) {
           proxy.on('proxyReq', (proxyRequest, request) => {
-            // Only the exact local UI origin is mapped; foreign origins remain rejected by Java.
             if (request.headers.origin === frontendOrigin) proxyRequest.setHeader('Origin', backendOrigin)
           })
         },
