@@ -1,6 +1,3 @@
--- Disposable fixture only: mirrors custom_orders/custom_order_history as inspected in casa_das_molduras on 15/12/2026.
--- deposit_amount/balance_amount are generated columns there (SQLSTATE 428C9 on insert); expression assumed until confirmed.
--- Load after proposals-fixture.sql and PROPOSALS-GRANTS.sql, before CUSTOM-ORDERS-SETUP.sql.
 CREATE TABLE public.custom_orders (id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
 quote_id bigint NOT NULL,
 quote_revision_id bigint NOT NULL,

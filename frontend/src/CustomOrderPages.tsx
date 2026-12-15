@@ -15,7 +15,6 @@ function Amounts({ value }: { value: Pick<ApprovalReview, 'productionPrice' | 's
   return <dl className="order-totals"><div><dt>Produção da peça</dt><dd>{currency(value.productionPrice)}</dd></div><div><dt>{value.fulfillmentMethod === 'PICKUP' ? 'Retirada' : 'Entrega'}</dt><dd>{currency(value.shippingFee)}</dd></div><div className="order-grand-total"><dt>Total da encomenda</dt><dd>{currency(value.total)}</dd></div><div><dt>Sinal ({value.depositPercentage}%)</dt><dd>{currency(value.depositAmount)}</dd></div><div><dt>Saldo antes da liberação</dt><dd>{currency(value.balanceAmount)}</dd></div></dl>
 }
 
-/** Customer approval of the current proposal, with fulfillment choice, server review and duplicate-safe confirmation. */
 export function ApprovalForm({ auth, quoteId, proposal, onConflict }: { auth: Auth; quoteId: string; proposal: Proposal; onConflict: (message: string) => void }) {
   const session = auth.session!
   const [recipientName, setRecipientName] = useState(session.user.name)
@@ -81,7 +80,6 @@ export function ApprovalForm({ auth, quoteId, proposal, onConflict }: { auth: Au
   </section>
 }
 
-/** Link from an approved quote to its custom order. */
 export function QuoteCustomOrderLink({ auth, quoteId, admin }: { auth: Auth; quoteId: string; admin: boolean }) {
   const resource = useOrderData<CustomOrder>(`/api/${admin ? 'admin/' : ''}quotes/${quoteId}/custom-order`, auth.session!.user.id)
   if (resource.loading) return <p role="status" className="mt-6">Consultando encomenda…</p>

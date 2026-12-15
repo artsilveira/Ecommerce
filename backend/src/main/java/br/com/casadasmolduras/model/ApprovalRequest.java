@@ -1,7 +1,6 @@
 package br.com.casadasmolduras.model;
 import java.util.Set;
 
-/** Customer approval of the latest proposal revision, with the chosen fulfillment for the custom order. */
 public record ApprovalRequest(int revisionNumber,String fulfillmentMethod,String recipientName,String deliveryZone,String deliveryAddress){
     public ApprovalRequest{
         if(revisionNumber<1)throw new IllegalArgumentException("Versão inválida.");

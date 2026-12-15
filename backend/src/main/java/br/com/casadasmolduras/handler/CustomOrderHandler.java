@@ -14,7 +14,6 @@ import java.sql.SQLException;
 import java.util.*;
 import java.util.logging.*;
 
-/** Proposal approval (customer) and custom order queries (customer and administration). */
 public class CustomOrderHandler implements HttpHandler{
     private static final Logger LOGGER=Logger.getLogger(CustomOrderHandler.class.getName());
     private static final String UUID_PATTERN="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
@@ -75,7 +74,6 @@ public class CustomOrderHandler implements HttpHandler{
         }
         throw notFound();
     }
-    /** Customer id from the session; for admin handlers, requires an active ADMIN and returns its id. */
     private long user(HttpExchange exchange,boolean mutation)throws SQLException{
         return (admin?guard.requireAdmin(exchange,mutation):guard.requireUser(exchange,mutation)).id();
     }
