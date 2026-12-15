@@ -1,0 +1,107 @@
+import { test, expect } from '@playwright/test'
+import type { Page } from '@playwright/test'
+const user = { id: 3, name: 'Bruno', email: 'bruno@exemplo.test', role: 'CUSTOMER' }
+const quote = { id: 9, productType: 'MIRROR', widthCm: 50, heightCm: 70, measurementReference: 'INTERNAL', desiredFinish: 'Dourado', requiresPrinting: false, notes: 'Espelho para sala.', status: 'RESPONDED', createdAt: '2026-12-15T12:00:00Z', requiresManualReview: false, customer: { id: 3, name: 'Bruno', email: 'bruno@exemplo.test' } }
+const proposal = { id: 12, revisionNumber: 2, createdBy: 7, actorName: 'Operador', specifications: 'Espelho dourado 50 x 70 cm.', components: [{ description: 'Peça', amount: 206.5 }], productionPrice: 206.5, productionDays: 10, depositPercentage: 50, createdAt: '2026-12-15T12:00:00Z', validUntil: '2026-12-22T12:00:00Z', expired: false }
+const page1 = { quoteId: 9, quoteStatus: 'RESPONDED', latestRevision: 2, items: [proposal], page: 1, pageSize: 10, hasNext: false, validityDays: 7, depositPercentage: 50 }
+const hash = 'b'.repeat(64)
+const review = { quoteId: 9, revisionNumber: 2, fulfillmentMethod: 'PICKUP', recipientName: 'Bruno', productionPrice: 206.5, productionDays: 10, shippingFee: 0, total: 206.5, depositPercentage: 50, depositAmount: 103.25, balanceAmount: 103.25, validUntil: '2026-12-22T12:00:00Z', reviewHash: hash }
+const order = { id: 31, quoteId: 9, revisionNumber: 2, status: 'AWAITING_DEPOSIT', productType: 'MIRROR', specifications: 'Espelho dourado 50 x 70 cm.', fulfillmentMethod: 'PICKUP', recipientName: 'Bruno', productionPrice: 206.5, productionDays: 10, shippingFee: 0, total: 206.5, depositPercentage: 50, depositAmount: 103.25, balanceAmount: 103.25, createdAt: '2026-12-15T13:00:00Z', history: [{ newStatus: 'AWAITING_DEPOSIT', reason: 'Proposta versão 2 aprovada pelo cliente; encomenda aguardando sinal.', createdAt: '2026-12-15T13:00:00Z' }] }
+async function setup(page: Page, role = 'CUSTOMER', proposals: object = page1) {
+  await page.route('**/api/auth/me', route => route.fulfill({ json: { user: { ...user, role }, csrfToken: 'csrf-approval' } }))
+  await page.route('**/api/categories', route => route.fulfill({ json: [] }))
+  await page.route('**/api/products?*', route => route.fulfill({ json: { items: [], page: 1, pageSize: 12, hasNext: false } }))
+  await page.route('**/api/checkout/options', route => route.fulfill({ json: { pickupFee: 0, centralFee: 15, neighborhoodsFee: 25 } }))
+  await page.route('**/api/**/quotes/9', route => route.fulfill({ json: quote }))
+  await page.route('**/api/**/quotes/9/proposals?*', route => route.fulfill({ json: proposals }))
+  await page.route('**/api/**/custom-orders/31', route => route.fulfill({ json: role === 'ADMIN' ? { ...order, customer: quote.customer, history: [{ ...order.history[0], performedBy: 'Bruno' }] } : order }))
+}
+test('cliente revisa sinal e saldo, aprova uma vez e acompanha a encomenda', async ({ page }) => {
+  await setup(page); let approvals = 0; let key = ''
+  await page.route('**/api/quotes/9/approval/review', route => {
+    expect(route.request().postDataJSON()).toEqual({ revisionNumber: 2, fulfillmentMethod: 'PICKUP', recipientName: 'Bruno', deliveryZone: null, deliveryAddress: null })
+    expect(route.request().headers()['x-csrf-token']).toBe('csrf-approval')
+    return route.fulfill({ json: review })
+  })
+  await page.route('**/api/quotes/9/approval', async route => {
+    approvals++; key = route.request().headers()['idempotency-key']
+    expect(route.request().postDataJSON()).toEqual({ revisionNumber: 2, fulfillmentMethod: 'PICKUP', recipientName: 'Bruno', deliveryZone: null, deliveryAddress: null, reviewHash: hash })
+    await new Promise(resolve => setTimeout(resolve, 200))
+    return route.fulfill({ status: 201, json: { order, replayed: false } })
+  })
+  await page.goto('/#quote/9')
+  await page.getByRole('button', { name: 'Revisar total, sinal e saldo' }).click()
+  const summary = page.getByLabel('Revisão da encomenda')
+  await expect(summary).toContainText('Sinal (50%)'); await expect(summary).toContainText('103,25'); await expect(summary).toContainText('206,50')
+  await page.getByRole('button', { name: 'Aprovar proposta e criar encomenda' }).evaluate(button => { (button as HTMLButtonElement).click(); (button as HTMLButtonElement).click() })
+  await expect(page).toHaveURL(/#custom-order\/31$/)
+  await expect(page.getByRole('heading', { name: 'Encomenda #31' })).toBeVisible()
+  await expect(page.getByText('Aguardando sinal', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText('Espelho dourado 50 x 70 cm.')).toBeVisible()
+  expect(approvals).toBe(1); expect(key).toMatch(/^[0-9a-f-]{36}$/)
+  expect(await page.evaluate(() => sessionStorage.getItem('casa.approval.pending.3.9'))).toBeNull()
+  await page.setViewportSize({ width: 360, height: 800 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+test('entrega envia zona e endereço e resposta perdida recupera pela mesma chave', async ({ page }) => {
+  await setup(page); let calls = 0; const keys: string[] = []
+  await page.route('**/api/quotes/9/approval/review', route => {
+    expect(route.request().postDataJSON()).toMatchObject({ fulfillmentMethod: 'DELIVERY', deliveryZone: 'NEIGHBORHOODS', deliveryAddress: 'Rua das Flores, 10' })
+    return route.fulfill({ json: { ...review, fulfillmentMethod: 'DELIVERY', deliveryZone: 'NEIGHBORHOODS', deliveryAddress: 'Rua das Flores, 10', shippingFee: 25, total: 231.5, depositAmount: 115.75, balanceAmount: 115.75 } })
+  })
+  await page.route('**/api/quotes/9/approval', route => { calls++; keys.push(route.request().headers()['idempotency-key']); return route.abort() })
+  await page.route('**/api/custom-orders/by-key/*', route => {
+    const key = route.request().url().split('/').pop()!
+    return keys.length === 1 ? route.fulfill({ status: 404, json: { error: 'CUSTOM_ORDER_NOT_FOUND', message: 'Encomenda não encontrada.' } }) : route.fulfill({ json: { ...order, id: 31, key } })
+  })
+  await page.goto('/#quote/9')
+  await page.getByLabel('Recebimento da encomenda').selectOption('DELIVERY')
+  await page.getByLabel('Zona de entrega').selectOption('NEIGHBORHOODS')
+  await page.getByLabel('Endereço de entrega').fill('Rua das Flores, 10')
+  await page.getByRole('button', { name: 'Revisar total, sinal e saldo' }).click()
+  await expect(page.getByLabel('Revisão da encomenda')).toContainText('115,75')
+  await page.getByRole('button', { name: 'Aprovar proposta e criar encomenda' }).click()
+  await expect(page.getByRole('alert')).toContainText('Encomenda não encontrada')
+  await page.reload()
+  await expect(page.getByText('Aprovação pendente de confirmação')).toBeVisible()
+  await page.getByRole('button', { name: 'Recuperar aprovação' }).click()
+  await expect(page).toHaveURL(/#custom-order\/31$/)
+  expect(calls).toBe(2); expect(keys[0]).toBe(keys[1])
+})
+test('proposta vencida no servidor limpa a confirmação e atualiza o orçamento', async ({ page }) => {
+  await setup(page)
+  await page.route('**/api/quotes/9/approval/review', route => route.fulfill({ json: review }))
+  await page.route('**/api/quotes/9/approval', route => route.fulfill({ status: 409, json: { error: 'PROPOSAL_EXPIRED', message: 'A validade desta proposta terminou. Solicite uma nova versão à loja.' } }))
+  await page.goto('/#quote/9')
+  await page.getByRole('button', { name: 'Revisar total, sinal e saldo' }).click()
+  await page.getByRole('button', { name: 'Aprovar proposta e criar encomenda' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'validade desta proposta terminou' }).first()).toBeVisible()
+  expect(await page.evaluate(() => sessionStorage.getItem('casa.approval.pending.3.9'))).toBeNull()
+})
+test('proposta expirada ou versão anterior não oferece aprovação; orçamento aprovado leva à encomenda', async ({ page }) => {
+  await setup(page, 'CUSTOMER', { ...page1, items: [{ ...proposal, expired: true }] })
+  await page.goto('/#quote/9')
+  await expect(page.getByText('Validade encerrada', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Revisar total, sinal e saldo' })).toHaveCount(0)
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await setup(page, 'CUSTOMER', { ...page1, quoteStatus: 'APPROVED' })
+  await page.route('**/api/quotes/9/custom-order', route => route.fulfill({ json: order }))
+  await page.reload()
+  await expect(page.getByText('Proposta aprovada · Encomenda #31')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Revisar total, sinal e saldo' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Acompanhar encomenda' }).click()
+  await expect(page).toHaveURL(/#custom-order\/31$/)
+})
+test('admin lista encomendas por situação e vê cliente e histórico', async ({ page }) => {
+  await setup(page, 'ADMIN'); const queries: string[] = []
+  await page.route('**/api/admin/custom-orders?*', route => { queries.push(new URL(route.request().url()).search); return route.fulfill({ json: { items: [{ ...order, customer: quote.customer, history: [] }], page: 1, pageSize: 20, hasNext: false } }) })
+  await page.goto('/#admin/custom-orders')
+  await expect(page.getByRole('heading', { name: 'Encomenda #31' })).toBeVisible()
+  await page.getByLabel('Situação da encomenda').selectOption('AWAITING_DEPOSIT')
+  await page.getByRole('button', { name: 'Filtrar encomendas' }).click()
+  await expect.poll(() => queries.at(-1)).toBe('?page=1&status=AWAITING_DEPOSIT')
+  await page.getByRole('link', { name: /Encomenda #31/ }).click()
+  await expect(page.getByText('bruno@exemplo.test')).toBeVisible()
+  await expect(page.getByText(/Bruno$/).last()).toBeVisible()
+  await expect(page.getByText('Aguardando o pagamento simulado do sinal pelo cliente.')).toBeVisible()
+})

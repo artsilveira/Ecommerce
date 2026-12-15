@@ -1,0 +1,123 @@
+import { useEffect, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import type { Auth } from './auth'
+import { currency, useApi } from './api'
+import { OrderError, orderDate, orderRequest, postOptions, useOrderData } from './orders'
+import type { DeliveryOptions } from './orders'
+import { pieceNames } from './quotes'
+import type { Proposal } from './proposals'
+import { clearPendingApproval, customOrderStatus, readPendingApproval, savePendingApproval, zoneNames } from './customOrders'
+import type { Approval, ApprovalRequest, ApprovalReview, CustomOrder, CustomOrderPage, Fulfillment, PendingApproval, Zone } from './customOrders'
+
+const finalErrors = ['INVALID_APPROVAL', 'PROPOSAL_REVISION_CHANGED', 'PROPOSAL_EXPIRED', 'APPROVAL_CHANGED', 'QUOTE_ALREADY_APPROVED', 'QUOTE_NOT_APPROVABLE']
+
+function Amounts({ value }: { value: Pick<ApprovalReview, 'productionPrice' | 'shippingFee' | 'total' | 'depositPercentage' | 'depositAmount' | 'balanceAmount' | 'fulfillmentMethod'> }) {
+  return <dl className="order-totals"><div><dt>Produção da peça</dt><dd>{currency(value.productionPrice)}</dd></div><div><dt>{value.fulfillmentMethod === 'PICKUP' ? 'Retirada' : 'Entrega'}</dt><dd>{currency(value.shippingFee)}</dd></div><div className="order-grand-total"><dt>Total da encomenda</dt><dd>{currency(value.total)}</dd></div><div><dt>Sinal ({value.depositPercentage}%)</dt><dd>{currency(value.depositAmount)}</dd></div><div><dt>Saldo antes da liberação</dt><dd>{currency(value.balanceAmount)}</dd></div></dl>
+}
+
+/** Customer approval of the current proposal, with fulfillment choice, server review and duplicate-safe confirmation. */
+export function ApprovalForm({ auth, quoteId, proposal, onConflict }: { auth: Auth; quoteId: string; proposal: Proposal; onConflict: (message: string) => void }) {
+  const session = auth.session!
+  const [recipientName, setRecipientName] = useState(session.user.name)
+  const [method, setMethod] = useState<Fulfillment>('PICKUP')
+  const [zone, setZone] = useState<Zone>('CENTRAL')
+  const [address, setAddress] = useState('')
+  const [review, setReview] = useState<ApprovalReview | null>(null)
+  const [pending, setPending] = useState<PendingApproval | null>(null)
+  const [storageError, setStorageError] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const submitting = useRef(false)
+  const options = useApi<DeliveryOptions>('/api/checkout/options')
+  useEffect(() => {
+    try { setPending(readPendingApproval(session.user.id, quoteId)) }
+    catch (error) { setStorageError(error instanceof Error ? error.message : 'Armazenamento indisponível.') }
+  }, [session.user.id, quoteId])
+  function edit() { setReview(null); setError('') }
+  function release() { try { clearPendingApproval(session.user.id, quoteId); setPending(null) } catch { setStorageError('Não foi possível liberar a confirmação local. Verifique o armazenamento do navegador.') } }
+  async function check(event: FormEvent) {
+    event.preventDefault()
+    if (submitting.current) return
+    submitting.current = true; setBusy(true); setError(''); setReview(null)
+    const request: ApprovalRequest = { revisionNumber: proposal.revisionNumber, fulfillmentMethod: method, recipientName, deliveryZone: method === 'DELIVERY' ? zone : null, deliveryAddress: method === 'DELIVERY' ? address : null }
+    try { setReview(await orderRequest<ApprovalReview>(`/api/quotes/${quoteId}/approval/review`, postOptions(session.csrfToken, request))) }
+    catch (error) {
+      setError(error instanceof Error ? error.message : 'Não foi possível revisar a encomenda.')
+      if (error instanceof OrderError) {
+        if (error.status === 401 || error.status === 403) void auth.refresh()
+        if (finalErrors.includes(error.code) && error.code !== 'INVALID_APPROVAL') onConflict(error.message)
+      }
+    } finally { submitting.current = false; setBusy(false) }
+  }
+  async function approve() {
+    if (submitting.current || storageError || (!pending && !review)) return
+    submitting.current = true; setBusy(true); setError('')
+    try {
+      const operation = pending ?? savePendingApproval(session.user.id, quoteId, {
+        revisionNumber: review!.revisionNumber, fulfillmentMethod: review!.fulfillmentMethod, recipientName: review!.recipientName,
+        deliveryZone: review!.deliveryZone ?? null, deliveryAddress: review!.deliveryAddress ?? null }, review!.reviewHash)
+      setPending(operation)
+      let order: CustomOrder
+      try { order = (await orderRequest<Approval>(`/api/quotes/${quoteId}/approval`, postOptions(session.csrfToken, { ...operation.request, reviewHash: operation.reviewHash }, operation.key))).order }
+      catch (error) {
+        if (!(error instanceof OrderError) || !['NETWORK_ERROR', 'IDEMPOTENCY_CONFLICT'].includes(error.code)) throw error
+        order = await orderRequest<CustomOrder>(`/api/custom-orders/by-key/${operation.key}`)
+      }
+      clearPendingApproval(session.user.id, quoteId); setPending(null); window.location.hash = `#custom-order/${order.id}`
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Não foi possível aprovar a proposta.')
+      if (error instanceof OrderError) {
+        if (error.status === 401 || error.status === 403) void auth.refresh()
+        if (finalErrors.includes(error.code)) { release(); setReview(null); if (error.code !== 'INVALID_APPROVAL') onConflict(error.message) }
+      }
+    } finally { submitting.current = false; setBusy(false) }
+  }
+  return <section className="checkout-review mt-6" aria-labelledby="approve-proposal"><h3 id="approve-proposal" className="display-title text-2xl">Aprovar proposta · Versão {proposal.revisionNumber}</h3><p className="mt-4 text-sm leading-relaxed text-stone-600">Ao aprovar, você confirma as especificações desta versão e cria a encomenda. O sinal de {proposal.depositPercentage}% é calculado sobre o total com a taxa de recebimento escolhida. Ambiente de demonstração: nenhuma cobrança é feita nesta etapa.</p>{error && <p role="alert" className="form-error mt-5">{error}</p>}{storageError && <p role="alert" className="form-error mt-5">{storageError}</p>}
+    {pending ? <div className="notice mt-6"><p className="font-semibold">Aprovação pendente de confirmação</p><p className="mt-3 text-sm">Versão {pending.request.revisionNumber} · {pending.request.fulfillmentMethod === 'PICKUP' ? 'Retirada na loja' : `Entrega · ${zoneNames[pending.request.deliveryZone!]}`}</p><p className="mt-3 text-sm">A confirmação original será reutilizada. Não será criada outra encomenda caso a aprovação já esteja registrada.</p><button className="button mt-5" disabled={busy || Boolean(storageError)} onClick={() => void approve()}>{busy ? 'Verificando…' : 'Recuperar aprovação'}</button></div>
+      : <><form className="mt-6" onSubmit={event => void check(event)}><fieldset disabled={busy || Boolean(storageError)} className="grid gap-5 border-0 p-0"><label className="filter-label">Nome de quem recebe<input className="field" autoComplete="name" required maxLength={150} value={recipientName} onChange={event => { edit(); setRecipientName(event.target.value) }} /></label><div className="filter-label"><label htmlFor="approval-method">Recebimento da encomenda</label><select id="approval-method" className="field" value={method} onChange={event => { edit(); setMethod(event.target.value as Fulfillment) }}><option value="PICKUP">Retirada na loja — grátis</option><option value="DELIVERY">Entrega local</option></select></div>
+        {method === 'DELIVERY' && <><div className="filter-label"><label htmlFor="approval-zone">Zona de entrega</label><select id="approval-zone" className="field" value={zone} onChange={event => { edit(); setZone(event.target.value as Zone) }}><option value="CENTRAL">Centro{options.data ? ` — ${currency(options.data.centralFee)}` : ''}</option><option value="NEIGHBORHOODS">Bairros{options.data ? ` — ${currency(options.data.neighborhoodsFee)}` : ''}</option></select></div><label className="filter-label">Endereço de entrega<textarea className="field" autoComplete="street-address" required maxLength={1000} rows={3} placeholder="Rua, número, complemento, bairro e cidade" value={address} onChange={event => { edit(); setAddress(event.target.value) }} /></label><p className="text-sm text-stone-600">Fora das zonas Centro e Bairros, selecione retirada.</p></>}
+        <button className="button justify-self-start" type="submit">{busy && !review ? 'Conferindo…' : 'Revisar total, sinal e saldo'}</button></fieldset></form>
+        {review && <div className="mt-6" aria-label="Revisão da encomenda"><Amounts value={review} /><p className="mt-5 text-sm leading-relaxed text-stone-600">Produção de {review.productionDays} dias úteis após a confirmação do sinal. O saldo é pago antes da retirada ou entrega. Proposta válida até {orderDate(review.validUntil)}.</p><button className="button mt-6" disabled={busy} onClick={() => void approve()}>{busy ? 'Aprovando…' : 'Aprovar proposta e criar encomenda'}</button></div>}</>}
+  </section>
+}
+
+/** Link from an approved quote to its custom order. */
+export function QuoteCustomOrderLink({ auth, quoteId, admin }: { auth: Auth; quoteId: string; admin: boolean }) {
+  const resource = useOrderData<CustomOrder>(`/api/${admin ? 'admin/' : ''}quotes/${quoteId}/custom-order`, auth.session!.user.id)
+  if (resource.loading) return <p role="status" className="mt-6">Consultando encomenda…</p>
+  if (!resource.data) return resource.error?.code === 'CUSTOM_ORDER_NOT_FOUND' ? null : <p className="notice mt-6" role="alert">{resource.error?.message} <button className="text-link" onClick={resource.refresh}>Tentar novamente</button></p>
+  const order = resource.data
+  return <div className="notice mt-6"><p className="font-semibold">Proposta aprovada · Encomenda #{order.id}</p><p className="mt-3 text-sm">{customOrderStatus[order.status] ?? order.status} · Total {currency(order.total)} · Sinal {currency(order.depositAmount)}</p><a className="button mt-5" href={`#${admin ? 'admin/' : ''}custom-order/${order.id}`}>Acompanhar encomenda</a></div>
+}
+
+function OrderDetails({ auth, id, admin }: { auth: Auth; id: string; admin: boolean }) {
+  const resource = useOrderData<CustomOrder>(`/api/${admin ? 'admin/' : ''}custom-orders/${id}`, auth.session!.user.id)
+  useEffect(() => { if (resource.error?.status === 401 || resource.error?.status === 403) void auth.refresh() }, [resource.error, auth.refresh])
+  if (resource.loading) return <p role="status" className="mt-8">Consultando encomenda…</p>
+  if (resource.error || !resource.data) return <div className="notice mt-8"><p role="alert">{resource.error?.message}</p><button className="button mt-5" onClick={resource.refresh}>Tentar novamente</button></div>
+  const order = resource.data
+  return <><section className="checkout-review mt-6" aria-label="Dados da encomenda"><p className="order-state">{customOrderStatus[order.status] ?? order.status}</p><dl className="account-data mt-6">{order.customer && <><div><dt>Cliente</dt><dd>{order.customer.name}</dd></div><div><dt>Email</dt><dd className="break-words">{order.customer.email}</dd></div></>}<div><dt>Peça</dt><dd>{pieceNames[order.productType] ?? order.productType}</dd></div><div><dt>Orçamento</dt><dd><a className="text-link" href={`#${admin ? 'admin/' : ''}quote/${order.quoteId}`}>#{order.quoteId} · Versão {order.revisionNumber}</a></dd></div><div><dt>Recebimento</dt><dd>{order.fulfillmentMethod === 'PICKUP' ? 'Retirada na loja' : `Entrega · ${zoneNames[order.deliveryZone!]}`}</dd></div><div><dt>Destinatário</dt><dd className="break-words">{order.recipientName}</dd></div>{order.deliveryAddress && <div><dt>Endereço</dt><dd className="whitespace-pre-wrap break-words">{order.deliveryAddress}</dd></div>}<div><dt>Aprovada em</dt><dd>{orderDate(order.createdAt)}</dd></div></dl><p className="mt-6 font-semibold">Especificações aprovadas</p><p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed">{order.specifications}</p><Amounts value={order} /><p className="mt-5 text-sm leading-relaxed text-stone-600">Produção de {order.productionDays} dias úteis, iniciada após a confirmação do sinal. O saldo é pago antes da retirada ou entrega. Encomendas não utilizam o estoque de peças prontas.</p>{order.status === 'AWAITING_DEPOSIT' && <p className="notice mt-5">{admin ? 'Aguardando o pagamento simulado do sinal pelo cliente.' : 'O pagamento simulado do sinal será disponibilizado na próxima etapa da loja.'}</p>}</section>
+    <section className="mt-8" aria-labelledby="custom-order-history"><h2 id="custom-order-history" className="display-title text-2xl">Histórico</h2><ol className="mt-4 grid gap-3">{order.history.map((entry, index) => <li key={index} className="admin-card"><p className="font-semibold">{entry.previousStatus ? `${customOrderStatus[entry.previousStatus] ?? entry.previousStatus} → ` : ''}{customOrderStatus[entry.newStatus] ?? entry.newStatus}</p><p className="mt-2 text-sm">{entry.reason}</p><p className="mt-2 text-xs text-stone-600">{orderDate(entry.createdAt)}{admin && entry.performedBy ? ` · ${entry.performedBy}` : ''}</p></li>)}</ol></section>
+    <button className="text-link mt-6 py-3" onClick={resource.refresh}>Atualizar encomenda</button></>
+}
+
+function OrderList({ auth, admin }: { auth: Auth; admin: boolean }) {
+  const [status, setStatus] = useState('')
+  const [applied, setApplied] = useState('')
+  const [page, setPage] = useState(1)
+  const params = new URLSearchParams({ page: String(page) })
+  if (admin && applied) params.set('status', applied)
+  const resource = useOrderData<CustomOrderPage>(`/api/${admin ? 'admin/' : ''}custom-orders?${params}`, auth.session!.user.id)
+  useEffect(() => { if (resource.error?.status === 401 || resource.error?.status === 403) void auth.refresh() }, [resource.error, auth.refresh])
+  return <>{admin && <form className="filter-panel mt-8 flex flex-wrap items-end gap-5" onSubmit={event => { event.preventDefault(); setApplied(status); setPage(1) }}><label className="filter-label">Situação da encomenda<select className="field" value={status} onChange={event => setStatus(event.target.value)}><option value="">Todas as situações</option>{Object.entries(customOrderStatus).map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select></label><button className="button" type="submit">Filtrar encomendas</button></form>}
+    {resource.loading ? <p role="status" className="mt-8">Consultando encomendas…</p> : resource.error ? <div className="notice mt-8"><p role="alert">{resource.error.message}</p><button className="button mt-5" onClick={resource.refresh}>Tentar novamente</button></div> : resource.data && <>{resource.data.items.length ? <ul className="admin-order-list mt-6">{resource.data.items.map(order => <li key={order.id}><a href={`#${admin ? 'admin/' : ''}custom-order/${order.id}`}><p className="eyebrow">{customOrderStatus[order.status] ?? order.status}</p><h2 className="display-title mt-3 text-2xl">Encomenda #{order.id}</h2><p className="mt-3 text-sm">{pieceNames[order.productType] ?? order.productType} · Orçamento #{order.quoteId} · Total {currency(order.total)} · Sinal {currency(order.depositAmount)}</p>{order.customer && <p className="mt-3 break-words text-sm text-stone-600">{order.customer.name} · {order.customer.email}</p>}<p className="mt-3 text-xs text-stone-600">{orderDate(order.createdAt)} · Consultar encomenda →</p></a></li>)}</ul> : <p className="notice mt-8">{admin ? 'Nenhuma encomenda encontrada.' : 'Você ainda não possui encomendas. Elas são criadas ao aprovar uma proposta de orçamento.'}</p>}<nav aria-label="Paginação de encomendas" className="mt-8 flex items-center justify-center gap-6"><button className="text-link py-3" disabled={page === 1} onClick={() => setPage(value => value - 1)}>← Anterior</button><span>Página {resource.data.page}</span><button className="text-link py-3" disabled={!resource.data.hasNext} onClick={() => setPage(value => value + 1)}>Próxima →</button></nav></>}
+  </>
+}
+
+export default function CustomOrders({ auth, id, admin = false }: { auth: Auth; id?: string; admin?: boolean }) {
+  const title = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { title.current?.focus(); window.scrollTo(0, 0) }, [id, admin])
+  return <main className="shell py-10 md:py-16"><a className="text-link" href={id ? (admin ? '#admin/custom-orders' : '#custom-orders') : admin ? '#admin/orders' : '#account'}>{id ? '← Encomendas' : admin ? '← Administração de pedidos' : '← Minha conta'}</a><p className="eyebrow mt-8">{admin ? 'Administração · Personalização' : 'Peças sob encomenda'}</p><h1 ref={title} tabIndex={-1} className="display-title mt-3 text-4xl">{id ? `Encomenda #${id}` : admin ? 'Encomendas da loja' : 'Minhas encomendas'}</h1>
+    {auth.status === 'checking' ? <p className="notice mt-8" role="status">Verificando sua sessão…</p> : auth.status === 'error' ? <div className="notice mt-8"><p role="alert">Não foi possível consultar sua sessão.</p><button className="button mt-5" onClick={() => void auth.refresh()}>Tentar novamente</button></div> : auth.status !== 'authenticated' ? <div className="notice mt-8"><p>Entre na sua conta para acompanhar suas encomendas.</p><a className="button mt-5" href="#login">Entrar na conta</a></div> : admin && auth.session.user.role !== 'ADMIN' ? <p className="notice mt-8" role="alert">Acesso restrito à administração.</p> : id ? <OrderDetails key={`${auth.session.user.id}-${id}-${admin}`} auth={auth} id={id} admin={admin} /> : <OrderList key={`${auth.session.user.id}-${admin}`} auth={auth} admin={admin} />}
+  </main>
+}

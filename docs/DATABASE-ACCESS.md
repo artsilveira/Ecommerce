@@ -75,3 +75,7 @@ Provisionamento aplicado na instância local em 15/12/2026 pelo pgAdmin conforme
 ## Propostas comerciais
 
 Privilégios aplicados na instância local em 15/12/2026 pelo pgAdmin conforme [PROPOSALS-GRANTS.sql](PROPOSALS-GRANTS.sql): SELECT e INSERT nas colunas de quote_revisions, USAGE em quote_revisions_id_seq e UPDATE de quotes.status para ecommerce_app. Não concede atualização/exclusão de revisões nem DDL. Contrato em [PROPOSALS.md](PROPOSALS.md).
+
+## Aprovação e encomendas
+
+Estrutura e privilégios em [CUSTOM-ORDERS-SETUP.sql](CUSTOM-ORDERS-SETUP.sql): cria custom_orders e custom_order_history e concede a ecommerce_app SELECT, INSERT apenas nas colunas de criação e USAGE nas sequências. Execução manual como proprietário no Query Tool de casa_das_molduras, antes de reiniciar Application. Não concede UPDATE, DELETE ou DDL. Contrato em [CUSTOM-ORDERS.md](CUSTOM-ORDERS.md).

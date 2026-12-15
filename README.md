@@ -161,8 +161,12 @@ Consulta administrativa por SKU/produto, filtros de estoque baixo, histórico e 
 
 ## Solicitações de orçamento
 
-Formulário de personalização, área de acompanhamento do cliente e fila administrativa de leitura implementados. Envios idempotentes, medidas internas/externas e análise manual sinalizada para tamanhos fora do padrão. Provisionamento aplicado na instância local em 15/12/2026 conforme [docs/QUOTES-SETUP.sql](docs/QUOTES-SETUP.sql); envio e consulta validados com API e PostgreSQL reais. Contrato e testes em [docs/QUOTES.md](docs/QUOTES.md). Propostas comerciais estão implementadas conforme o contrato específico; aprovação e encomendas pertencem ao incremento seguinte.
+Formulário de personalização, área de acompanhamento do cliente e fila administrativa de leitura implementados. Envios idempotentes, medidas internas/externas e análise manual sinalizada para tamanhos fora do padrão. Provisionamento aplicado na instância local em 15/12/2026 conforme [docs/QUOTES-SETUP.sql](docs/QUOTES-SETUP.sql); envio e consulta validados com API e PostgreSQL reais. Contrato e testes em [docs/QUOTES.md](docs/QUOTES.md). Propostas comerciais estão implementadas conforme o contrato específico; aprovação e encomendas estão descritas em [docs/CUSTOM-ORDERS.md](docs/CUSTOM-ORDERS.md).
 
 ## Propostas comerciais
 
 Publicação administrativa de revisões imutáveis com especificações, custos, preço calculado no servidor, prazo e validade; histórico disponível ao cliente. Controle de concorrência por versão e expiração periódica. Código e testes concluídos; permissões aplicadas na instância local em 15/12/2026 conforme [docs/PROPOSALS-GRANTS.sql](docs/PROPOSALS-GRANTS.sql). Publicação e consulta pelo cliente validadas com API e PostgreSQL reais. Contrato e evidências em [docs/PROPOSALS.md](docs/PROPOSALS.md).
+
+## Aprovação de propostas e encomendas
+
+Cliente aprova a versão vigente da proposta, escolhe retirada ou entrega e cria uma única encomenda com total, sinal de 50% arredondado e saldo por diferença, em estado Aguardando sinal. Aprovação vencida ou de versão desatualizada é rejeitada; confirmação idempotente e transação única com a mudança do orçamento para APPROVED. Cliente e administração consultam encomendas e histórico. Código e testes concluídos; ativação local pendente: executar [docs/CUSTOM-ORDERS-SETUP.sql](docs/CUSTOM-ORDERS-SETUP.sql) no pgAdmin como proprietário e reiniciar Application. Contrato em [docs/CUSTOM-ORDERS.md](docs/CUSTOM-ORDERS.md). Próximo incremento: pagamento simulado do sinal e do saldo e etapas de produção da encomenda.
