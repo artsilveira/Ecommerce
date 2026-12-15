@@ -1,6 +1,6 @@
 # Aprovação de propostas e encomendas
 
-Revisão: 15/12/2026. API, interface e testes concluídos. Ativação na instância casa_das_molduras pendente: executar [CUSTOM-ORDERS-SETUP.sql](CUSTOM-ORDERS-SETUP.sql) pelo pgAdmin com conexão de proprietário antes de reiniciar Application.
+Revisão: 15/12/2026. API, interface e testes concluídos. [CUSTOM-ORDERS-SETUP.sql](CUSTOM-ORDERS-SETUP.sql) aplicado pelo pgAdmin na instância casa_das_molduras em 15/12/2026 e jornada validada com API e PostgreSQL reais.
 
 ## Escopo
 
@@ -14,11 +14,13 @@ A aprovação da proposta registra a aprovação das especificações da versão
 
 custom_orders e custom_order_history já existiam na instância, sem registros, conforme inspeção de 15/12/2026. [CUSTOM-ORDERS-SETUP.sql](CUSTOM-ORDERS-SETUP.sql) não recria as tabelas; em uma transação, completa custom_orders e concede os privilégios de runtime.
 
-custom_orders existente: id identity PK; quote_id UNIQUE e quote_revision_id com FK composta para quote_revisions(quote_id, id); status padrão AWAITING_DEPOSIT; fulfillment_method, recipient_name, delivery_zone e delivery_address com as regras de orders; snapshots production_price, production_days e deposit_percentage; shipping_fee; total = production_price + shipping_fee; deposit_amount e balance_amount; accepted_at; production_started_at opcional, posterior a accepted_at. O cliente é o proprietário do orçamento (quotes.user_id); a tabela não possui user_id.
+custom_orders existente: id identity PK; quote_id UNIQUE e quote_revision_id com FK composta para quote_revisions(quote_id, id); status padrão AWAITING_DEPOSIT; fulfillment_method, recipient_name, delivery_zone e delivery_address com as regras de orders; snapshots production_price, production_days e deposit_percentage; shipping_fee; total = production_price + shipping_fee; deposit_amount e balance_amount gerados pelo banco a partir do total e do percentual; accepted_at; production_started_at opcional, posterior a accepted_at. O cliente é o proprietário do orçamento (quotes.user_id); a tabela não possui user_id.
 
 Acréscimos do script: idempotency_key UUID UNIQUE; request_hash com 64 caracteres; custom_orders_amounts_check exigindo sinal positivo, saldo não negativo e deposit_amount + balance_amount = total quando preenchidos; índices por situação e por histórico da encomenda. As colunas novas são anuláveis para preservar a estrutura existente; a aplicação sempre as preenche.
 
 custom_order_history existente: id identity PK; custom_order_id FK; performed_by opcional; previous_status opcional; new_status; reason não vazio; operation_key UUID UNIQUE; created_at. Estado inicial sem previous_status exige AWAITING_DEPOSIT.
+
+A aplicação não grava deposit_amount/balance_amount (colunas geradas, SQLSTATE 428C9 ao inserir); após o INSERT, compara os valores gerados com os revisados e desfaz a transação se divergirem.
 
 ecommerce_app recebe SELECT nas duas tabelas, INSERT apenas nas colunas de criação e USAGE nas sequências custom_orders_id_seq e custom_order_history_id_seq. status, accepted_at e production_started_at não são inseríveis pelo papel de runtime. Não há UPDATE, DELETE ou DDL. A atualização de quotes.status para APPROVED reutiliza o privilégio de [PROPOSALS-GRANTS.sql](PROPOSALS-GRANTS.sql).
 
@@ -94,6 +96,6 @@ Execução em 15/12/2026, em ambiente de desenvolvimento com JDK 21 (compilaçã
 - Sete testes JDBC de encomendas aprovados em PostgreSQL 16 descartável com CUSTOM-ORDERS-SETUP.sql aplicado: criação única com sinal/saldo e histórico, replay e conflito de chave, taxa de entrega antes do sinal, seis aprovações concorrentes gerando uma encomenda, versão desatualizada, validade encerrada, orçamento alheio/sem proposta/cancelado, mudança de taxa entre revisão e aprovação, rollback conjunto com falha injetada, sobre réplica da estrutura existente (custom-orders-fixture.sql) e ausência de UPDATE/DELETE para o papel de runtime.
 - Suíte frontend: 61 testes Playwright aprovados, cinco novos de aprovação e encomendas, incluindo clique duplo, perda de resposta com recarga, proposta vencida no servidor e layout de 360 pixels.
 
-Pendente na instância local: executar o script, reiniciar Application e validar a jornada com o orçamento nº 1.
+Instância local (15/12/2026): script aplicado e backend reiniciado. Cliente sintético Bruno Teste, orçamento nº 2 (espelho 50 × 70 cm), proposta de R$ 206,50 com dez dias úteis. Aprovação com retirada criou a encomenda nº 1 em AWAITING_DEPOSIT, sinal R$ 103,25 e saldo R$ 103,25 calculados pelo banco; replay com a mesma chave retornou a mesma encomenda; fila administrativa e histórico conferidos. Orçamento nº 1 preservado sem aprovação.
 
 Teste JDBC opt-in: CUSTOM_ORDER_TEST_ALLOW_WRITES=isolated, classe CustomOrderRepositoryIntegrationTest. Utiliza exclusivamente 127.0.0.1:55443/postgres, proprietário custom_order_test_owner e papel limitado ecommerce_app. Cluster novo e descartável deve receber quotes-fixture.sql, QUOTES-SETUP.sql, proposals-fixture.sql, PROPOSALS-GRANTS.sql, custom-orders-fixture.sql e CUSTOM-ORDERS-SETUP.sql, nessa ordem. Não executar no banco da loja.
