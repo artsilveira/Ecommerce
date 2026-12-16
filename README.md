@@ -10,7 +10,6 @@ Ecommerce de molduras, quadros e espelhos com backend Java sem framework web, pe
 - Login, usuário autenticado e logout com sessão PostgreSQL, cookie HttpOnly e CSRF.
 - Recuperação de senha por link de uso único enviado por email (SMTP real, como Gmail, ou arquivo local).
 - Modelo e repositório de categorias ativas.
-- Verificação manual de consulta ao banco por DatabaseConnectionTest.
 - Servidor HTTP local com GET /health, que responde OK quando o banco está acessível e 503 quando não está.
 - GET /api/categories com categorias ativas em JSON e tratamento de erros HTTP.
 - GET /api/products com busca, categoria, preço, medidas, acabamento, ordenação e paginação.
@@ -32,7 +31,7 @@ O endpoint de saúde verifica a resposta do servidor HTTP. Frontend, autenticaç
 
 Requisitos: JDK 25 ou mais recente, Maven 3.9 ou Maven integrado do IntelliJ IDEA e PostgreSQL com o banco casa_das_molduras provisionado manualmente pelo pgAdmin 4.
 
-Abrir backend/pom.xml como projeto Maven e sincronizar as dependências. Configurar as variáveis nas execuções de DatabaseConnectionTest e Application:
+Abrir backend/pom.xml como projeto Maven e sincronizar as dependências. Configurar as variáveis na execução de Application:
 
 | Variável | Finalidade |
 | --- | --- |
@@ -40,7 +39,7 @@ Abrir backend/pom.xml como projeto Maven e sincronizar as dependências. Configu
 | DB_USER | Papel de aplicação ecommerce_app |
 | DB_PASSWORD | Senha definida localmente para o papel de aplicação |
 
-Executar br.com.casadasmolduras.DatabaseConnectionTest para listar as categorias ativas. Executar br.com.casadasmolduras.Application para iniciar o servidor em http://127.0.0.1:8080. GET /health retorna OK com o banco acessível e 503 DATABASE_UNAVAILABLE caso contrário. GET /api/categories consulta o PostgreSQL e exige as variáveis de conexão na execução de Application.
+Executar br.com.casadasmolduras.Application para iniciar o servidor em http://127.0.0.1:8080. GET /health retorna OK com o banco acessível e 503 DATABASE_UNAVAILABLE caso contrário. GET /api/categories consulta o PostgreSQL e exige as variáveis de conexão na execução de Application.
 
 Credenciais são externas ao código. Configurações locais de execução da IDE não integram o repositório. Estrutura e dados do PostgreSQL não são criados automaticamente pela aplicação; o commit do código não constitui backup do banco.
 

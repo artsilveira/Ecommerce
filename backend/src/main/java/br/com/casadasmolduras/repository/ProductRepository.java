@@ -6,7 +6,6 @@ import br.com.casadasmolduras.model.ProductDetail;
 import br.com.casadasmolduras.model.ProductFilter;
 import br.com.casadasmolduras.model.ProductImage;
 import br.com.casadasmolduras.model.ProductPage;
-import br.com.casadasmolduras.model.ProductSort;
 import br.com.casadasmolduras.model.ProductSummary;
 import br.com.casadasmolduras.model.ProductVariant;
 import java.sql.Connection;
@@ -20,23 +19,6 @@ import java.util.Optional;
 public class ProductRepository {
 
     public static final int PAGE_SIZE = 12;
-
-    public ProductPage findActivePage(int page) throws SQLException {
-        return findActivePage(page, null);
-    }
-
-    public ProductPage findActivePage(int page, String categorySlug) throws SQLException {
-        return findActivePage(page, categorySlug, null);
-    }
-
-    public ProductPage findActivePage(int page, String categorySlug, String searchTerm) throws SQLException {
-        return findActivePage(page, categorySlug, searchTerm, ProductSort.ID);
-    }
-
-    public ProductPage findActivePage(int page, String categorySlug, String searchTerm, ProductSort sort)
-            throws SQLException {
-        return findActivePage(new ProductFilter(page, categorySlug, searchTerm, sort, null, null));
-    }
 
     public ProductPage findActivePage(ProductFilter filter) throws SQLException {
         if (filter == null) {
