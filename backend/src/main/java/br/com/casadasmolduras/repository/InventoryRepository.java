@@ -10,7 +10,7 @@ import java.util.*;
 public class InventoryRepository {
     public record Adjustment(InventoryDetail detail, boolean replayed) { }
     private static final String ITEMS = """
-        SELECT v.id AS variant_id, v.product_id, p.name AS product_name, v.sku, v.finish,
+        SELECT v.id AS variant_id, v.product_id, p.name AS product_name, v.sku, v.finish, v.price,
                p.is_active AS product_active, v.is_active AS variant_active, c.is_active AS category_active,
                v.stock_quantity, v.reserved_quantity
         FROM public.product_variants v
@@ -158,7 +158,7 @@ public class InventoryRepository {
     private static InventoryItem item(ResultSet result) throws SQLException {
         int stock = result.getInt("stock_quantity"), reserved = result.getInt("reserved_quantity"), available = stock - reserved;
         return new InventoryItem(result.getLong("variant_id"), result.getLong("product_id"),
-            result.getString("product_name"), result.getString("sku"), result.getString("finish"),
+            result.getString("product_name"), result.getString("sku"), result.getString("finish"), result.getBigDecimal("price"),
             result.getBoolean("product_active"), result.getBoolean("variant_active"), result.getBoolean("category_active"),
             stock, reserved, available, available < 3);
     }

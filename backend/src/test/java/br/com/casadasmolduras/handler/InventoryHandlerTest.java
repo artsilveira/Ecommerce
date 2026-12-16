@@ -134,7 +134,7 @@ class InventoryHandlerTest {
         int calls; long actor, id; InventoryFilter filter; StockAdjustmentRequest request;
         boolean replay, conflict, fail;
         InventoryDetail detail() {
-            return new InventoryDetail(new InventoryItem(9, 1, "Moldura", "SKU", "Preto", true, true, true, 12, 3, 9, false), List.of(), false);
+            return new InventoryDetail(new InventoryItem(9, 1, "Moldura", "SKU", "Preto", new java.math.BigDecimal("89.90"), true, true, true, 12, 3, 9, false), List.of(), false);
         }
         @Override public InventoryPage list(InventoryFilter filter) { calls++; this.filter = filter; return new InventoryPage(List.of(), filter.page(), 20, false); }
         @Override public InventoryDetail find(long id) { calls++; return detail(); }

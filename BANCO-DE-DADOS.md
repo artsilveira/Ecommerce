@@ -217,3 +217,7 @@ support_requests e refunds existentes na instância local (inspeção de 15/12/2
 ## 19. Administração do catálogo
 
 categories, products, product_variants e product_images existentes na instância local (inspeção de 16/12/2026), sem gatilhos. docs/CATALOG-ADMIN-GRANTS.sql concede INSERT e UPDATE por coluna nos dados comerciais, INSERT de variação sem quantidades, UPDATE de display_order e DELETE em product_images e USAGE das sequências. SKU e quantidades não são alterados pelo cadastro; estoque inicial usa stock_movements INITIAL_STOCK. Contrato em docs/CATALOG-ADMIN.md.
+
+## 20. Vendas de balcão
+
+docs/COUNTER-SALES-SETUP.sql cria counter_sales e counter_sale_items, acrescenta stock_movements.counter_sale_id e o tipo COUNTER_SALE (estoque negativo, reserva zero, vínculo obrigatório) e concede SELECT, INSERT por coluna e USAGE das sequências, sem UPDATE ou DELETE. Itens guardam snapshot da variação e line_total calculado. Contrato em docs/COUNTER-SALES.md.

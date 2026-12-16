@@ -91,3 +91,7 @@ Colunas, índices e privilégios em [SUPPORT-REQUESTS-SETUP.sql](SUPPORT-REQUEST
 ## Administração do catálogo
 
 Privilégios em [CATALOG-ADMIN-GRANTS.sql](CATALOG-ADMIN-GRANTS.sql): INSERT e UPDATE por coluna em categories, products e product_variants, sem SKU, quantidades ou DELETE; INSERT, UPDATE de display_order e DELETE em product_images; USAGE nas sequências. Execução manual como proprietário no Query Tool de casa_das_molduras, antes de reiniciar Application. Contrato em [CATALOG-ADMIN.md](CATALOG-ADMIN.md).
+
+## Vendas de balcão
+
+Tabelas, tipo de movimento e privilégios em [COUNTER-SALES-SETUP.sql](COUNTER-SALES-SETUP.sql): SELECT e INSERT por coluna em counter_sales e counter_sale_items, INSERT de stock_movements.counter_sale_id e USAGE nas sequências. Sem UPDATE ou DELETE nas vendas. Execução manual única como proprietário no Query Tool de casa_das_molduras, antes de reiniciar Application. Contrato em [COUNTER-SALES.md](COUNTER-SALES.md).
