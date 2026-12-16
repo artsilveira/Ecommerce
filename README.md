@@ -98,6 +98,8 @@ ID inválido retorna HTTP 400 com INVALID_PRODUCT_ID. Produto inexistente, inati
 
 Testes JUnit 5 em backend/src/test/java verificam o contrato HTTP com servidor local em porta efêmera e repositório controlado. Cobertura: combinação de busca, categoria, faixa de preço, ordenação e página, caracteres especiais e limites de tamanho, decodificação de parâmetros, rejeição de entradas inválidas/repetidas, lista vazia, métodos HTTP, detalhes de produto e resposta genérica de erro. A suíte não utiliza credenciais nem altera o PostgreSQL; a consulta SQL real requer validação de integração separada.
 
+Integração contínua em .github/workflows/ci.yml: a cada push no master e em cada pull request, o GitHub Actions sobe um PostgreSQL 18 vazio, cria os bancos de teste pelos scripts de db/, executa mvn test e confere que nenhum teste de banco foi ignorado. O frontend é compilado e passa pelos testes Playwright. Nenhuma credencial ou dado da loja é usado.
+
 Execução pelo Maven: no diretório backend, executar mvn test ou usar a janela Maven do IntelliJ, Lifecycle → test. Após a alteração do pom.xml, recarregar o projeto Maven. Dependências de teste: JUnit Jupiter 5.13.4 e Maven Surefire 3.5.4.
 
 Teste de integração PostgreSQL: ProductRepositoryIntegrationTest executa apenas consultas SELECT no catálogo existente. Configurar DB_URL, DB_USER e DB_PASSWORD na execução do teste e manter dados estáveis durante a execução. A verificação compara filtros combinados, preço mínimo e disponibilidade com os detalhes das variações e confere ordenação por preço/desempate por ID. Sem credenciais ou catálogo ativo, a execução é marcada como abortada por pré-condição, sem falha. O teste não cria estrutura, não carrega dados e não modifica estoque.

@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 55443:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '27'
+          cache: maven
+      - name: Criar bancos de teste a partir de db/
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: '55443'
+          PGUSER: postgres
+        run: db/criar-bancos-de-teste.sh
+      - name: Testes do backend
+        working-directory: backend
+        env:
+          TEST_DB_ALLOW_WRITES: isolated
+        run: mvn -B test
+      - name: Conferir se os testes de banco rodaram
+        working-directory: backend/target/surefire-reports
+        run: |
+          total=0
+          for relatorio in TEST-*IntegrationTest.xml; do
+            case "$relatorio" in *ProductRepositoryIntegrationTest*) continue ;; esac
+            total=$((total + 1))
+            if ! grep -q 'skipped="0"' "$relatorio"; then
+              echo "Teste de banco ignorado: $relatorio"
+              exit 1
+            fi
+          done
+          echo "$total classes de teste de banco executadas."
+          test "$total" -ge 10
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
