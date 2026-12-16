@@ -1,6 +1,6 @@
 # Produção
 
-Desenho para colocar a loja no ar. Nada aqui foi publicado ainda. Enquanto o pagamento for simulado, o backend se recusa a iniciar com um endereço público (veja PAYMENT_MODE no README), então a publicação depende da integração com o Mercado Pago.
+Desenho para colocar a loja no ar. Nada aqui foi publicado ainda. O pagamento simulado só inicia com endereço local; no servidor o backend roda com PAYMENT_MODE=MERCADO_PAGO (veja [MERCADO-PAGO.md](MERCADO-PAGO.md)).
 
 ## Visão geral
 
@@ -75,6 +75,6 @@ O mesmo `pg_dump -Fc` usado no PC, agendado no servidor com cron uma vez por dia
 
 ## Antes de publicar
 
-- Pagamento real com o Mercado Pago, confirmado pelo servidor.
+- Credenciais de produção do Mercado Pago e webhook configurado no painel dele.
 - Revisão final da etapa 5 da auditoria.
 - Domínio registrado apontando para o servidor.

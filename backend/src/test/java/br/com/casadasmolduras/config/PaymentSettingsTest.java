@@ -66,4 +66,59 @@ class PaymentSettingsTest {
                 new String[] {null, "0.0.0.0", "10.0.0.1", "127.0.0.1.nip.io", "128.0.0.1", "127.0.0.256", "::"})
             assertFalse(PaymentSettings.local(host), String.valueOf(host));
     }
+
+    @Test
+    void mercadoPagoNeedsTheAccessTokenAndUsesTheSiteForReturns() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> PaymentSettings.from(Map.of("PAYMENT_MODE", "MERCADO_PAGO")::get, LOCAL_SERVER, LOCAL_SITE));
+        var settings = PaymentSettings.from(
+                Map.of("PAYMENT_MODE", "MERCADO_PAGO", "MERCADOPAGO_ACCESS_TOKEN", "TEST-1")::get,
+                LOCAL_SERVER,
+                LOCAL_SITE);
+        assertEquals(PaymentSettings.Mode.MERCADO_PAGO, settings.mode());
+        assertEquals("http://127.0.0.1:5173", settings.mercadoPago().siteUrl());
+        assertEquals("https://api.mercadopago.com", settings.mercadoPago().apiUrl());
+        assertFalse(settings.mercadoPago().published());
+        assertFalse(settings.mercadoPago().toString().contains("TEST-1"));
+    }
+
+    @Test
+    void publishedMercadoPagoNeedsHttpsAndTheWebhookSecret() {
+        var publicSite = new AuthSettings("https://casadasmolduras.com.br", true);
+        var server = new ServerSettings("127.0.0.1", 8080);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> PaymentSettings.from(
+                        Map.of("PAYMENT_MODE", "MERCADO_PAGO", "MERCADOPAGO_ACCESS_TOKEN", "APP_USR-1")::get,
+                        server,
+                        publicSite));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> PaymentSettings.from(
+                        Map.of(
+                                "PAYMENT_MODE", "MERCADO_PAGO",
+                                "MERCADOPAGO_ACCESS_TOKEN", "APP_USR-1",
+                                "MERCADOPAGO_WEBHOOK_SECRET", "segredo",
+                                "SITE_URL", "http://casadasmolduras.com.br")::get,
+                        server,
+                        publicSite));
+        var settings = PaymentSettings.from(
+                Map.of(
+                        "PAYMENT_MODE", "MERCADO_PAGO",
+                        "MERCADOPAGO_ACCESS_TOKEN", "APP_USR-1",
+                        "MERCADOPAGO_WEBHOOK_SECRET", "segredo")::get,
+                new ServerSettings("0.0.0.0", 8080),
+                publicSite);
+        assertTrue(settings.mercadoPago().published());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> PaymentSettings.from(
+                        Map.of(
+                                "PAYMENT_MODE", "MERCADO_PAGO",
+                                "MERCADOPAGO_ACCESS_TOKEN", "APP_USR-1",
+                                "MERCADOPAGO_API_URL", "http://api.exemplo.test")::get,
+                        server,
+                        LOCAL_SITE));
+    }
 }

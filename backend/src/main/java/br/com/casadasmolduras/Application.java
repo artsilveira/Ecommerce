@@ -20,6 +20,7 @@ import br.com.casadasmolduras.handler.InventoryHandler;
 import br.com.casadasmolduras.handler.OrderHandler;
 import br.com.casadasmolduras.handler.PasswordResetHandler;
 import br.com.casadasmolduras.handler.PaymentHandler;
+import br.com.casadasmolduras.handler.PaymentProviderHandler;
 import br.com.casadasmolduras.handler.ProductHandler;
 import br.com.casadasmolduras.handler.ProposalHandler;
 import br.com.casadasmolduras.handler.QuoteHandler;
@@ -30,8 +31,10 @@ import br.com.casadasmolduras.http.SessionGuard;
 import br.com.casadasmolduras.mail.Mailer;
 import br.com.casadasmolduras.mail.OutboxMailer;
 import br.com.casadasmolduras.mail.SmtpMailer;
+import br.com.casadasmolduras.payment.MercadoPagoClient;
 import br.com.casadasmolduras.payment.PaymentGateway;
 import br.com.casadasmolduras.payment.SimulatedPaymentGateway;
+import br.com.casadasmolduras.payment.UnavailablePaymentGateway;
 import br.com.casadasmolduras.repository.AdminOrderRepository;
 import br.com.casadasmolduras.repository.CatalogAdminRepository;
 import br.com.casadasmolduras.repository.CategoryRepository;
@@ -52,6 +55,7 @@ import br.com.casadasmolduras.repository.UserRepository;
 import br.com.casadasmolduras.security.AuthThrottle;
 import br.com.casadasmolduras.security.PasswordHasher;
 import br.com.casadasmolduras.service.AuthenticationService;
+import br.com.casadasmolduras.service.MercadoPagoCheckout;
 import br.com.casadasmolduras.service.PasswordResetService;
 import br.com.casadasmolduras.service.RegistrationService;
 import com.sun.net.httpserver.HttpHandler;
@@ -89,9 +93,10 @@ public class Application {
     private static void start() throws IOException {
         var serverSettings = ServerSettings.fromEnvironment();
         var authSettings = AuthSettings.fromEnvironment();
-        PaymentGateway paymentGateway = switch (PaymentSettings.fromEnvironment(serverSettings, authSettings)
-                .mode()) {
+        var paymentSettings = PaymentSettings.fromEnvironment(serverSettings, authSettings);
+        PaymentGateway paymentGateway = switch (paymentSettings.mode()) {
             case SIMULATED -> new SimulatedPaymentGateway();
+            case MERCADO_PAGO -> new UnavailablePaymentGateway();
         };
         limitRequestTime();
         HttpServer server = HttpServer.create(new InetSocketAddress(serverSettings.host(), serverSettings.port()), 0);
@@ -121,7 +126,16 @@ public class Application {
         var checkoutSettings = CheckoutSettings.fromEnvironment();
         var orders = new OrderRepository(checkoutSettings);
         var orderHandler = new OrderHandler(orders, guard, checkoutSettings);
-        var paymentHandler = new PaymentHandler(new PaymentRepository(orders, paymentGateway), guard);
+        var payments = new PaymentRepository(orders, paymentGateway);
+        var mercadoPago = paymentSettings.mercadoPago();
+        var checkout = mercadoPago == null
+                ? null
+                : new MercadoPagoCheckout(new MercadoPagoClient(mercadoPago), payments, orders, mercadoPago.siteUrl());
+        var paymentHandler = new PaymentHandler(payments, guard, checkout);
+        server.createContext(
+                "/api/payments",
+                new PaymentProviderHandler(
+                        paymentSettings.mode(), checkout, mercadoPago == null ? null : mercadoPago.webhookSecret()));
         server.createContext("/api/checkout", orderHandler);
         server.createContext("/api/orders", ordersRouter(orderHandler, paymentHandler));
         server.createContext("/api/admin/orders", new AdminOrderHandler(new AdminOrderRepository(orders), guard));

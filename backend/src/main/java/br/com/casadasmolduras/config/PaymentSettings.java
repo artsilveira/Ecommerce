@@ -4,13 +4,16 @@ import java.net.URI;
 import java.util.Objects;
 import java.util.function.Function;
 
-public record PaymentSettings(Mode mode) {
+public record PaymentSettings(Mode mode, MercadoPagoSettings mercadoPago) {
     public enum Mode {
-        SIMULATED
+        SIMULATED,
+        MERCADO_PAGO
     }
 
     public PaymentSettings {
         Objects.requireNonNull(mode);
+        if ((mode == Mode.MERCADO_PAGO) != (mercadoPago != null))
+            throw new IllegalArgumentException("Configuração do Mercado Pago inconsistente.");
     }
 
     public static PaymentSettings fromEnvironment(ServerSettings server, AuthSettings auth) {
@@ -23,13 +26,21 @@ public record PaymentSettings(Mode mode) {
         try {
             mode = Mode.valueOf(value);
         } catch (IllegalArgumentException exception) {
-            throw new IllegalArgumentException("PAYMENT_MODE aceita apenas SIMULATED nesta versão.");
+            throw new IllegalArgumentException("PAYMENT_MODE aceita SIMULATED ou MERCADO_PAGO.");
         }
-        if (mode == Mode.SIMULATED
-                && (!local(server.host()) || !local(URI.create(auth.appOrigin()).getHost())))
+        if (mode == Mode.MERCADO_PAGO)
+            return new PaymentSettings(
+                    mode,
+                    new MercadoPagoSettings(
+                            environment.apply("MERCADOPAGO_ACCESS_TOKEN"),
+                            environment.apply("MERCADOPAGO_WEBHOOK_SECRET"),
+                            Objects.requireNonNullElse(environment.apply("SITE_URL"), auth.appOrigin()),
+                            Objects.requireNonNullElse(
+                                    environment.apply("MERCADOPAGO_API_URL"), "https://api.mercadopago.com")));
+        if (!local(server.host()) || !local(URI.create(auth.appOrigin()).getHost()))
             throw new IllegalStateException(
-                    "O pagamento simulado só funciona com APP_HOST e APP_ORIGIN locais. Integre um provedor real antes de publicar.");
-        return new PaymentSettings(mode);
+                    "O pagamento simulado só funciona com APP_HOST e APP_ORIGIN locais. Use PAYMENT_MODE=MERCADO_PAGO antes de publicar.");
+        return new PaymentSettings(mode, null);
     }
 
     static boolean local(String host) {

@@ -35,6 +35,7 @@ const order = {
   reservationExpiresAt: new Date(Date.now() + 1800000).toISOString(),
 }
 async function setup(page: Page, authenticated = true) {
+  await page.route('**/api/payments/settings', (route) => route.fulfill({ json: { provider: 'SIMULATED' } }))
   await page.addInitScript(() => {
     if (!localStorage.getItem('casa.cart.v1'))
       localStorage.setItem(

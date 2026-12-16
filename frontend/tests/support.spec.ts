@@ -47,6 +47,7 @@ const request = {
   refunds: [],
 }
 async function setup(page: Page, role = 'CUSTOMER') {
+  await page.route('**/api/payments/settings', (route) => route.fulfill({ json: { provider: 'SIMULATED' } }))
   await page.route('**/api/auth/me', (route) =>
     route.fulfill({ json: { user: { ...customer, role }, csrfToken: 'csrf-support' } }),
   )

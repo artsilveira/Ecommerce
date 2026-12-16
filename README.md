@@ -44,7 +44,7 @@ As conexões ficam num pool HikariCP: são abertas uma vez e reaproveitadas. Qua
 
 Executar br.com.casadasmolduras.Application para iniciar o servidor em http://127.0.0.1:8080. APP_HOST e APP_PORT mudam o endereço e a porta; ao trocar a porta, APP_ORIGIN precisa acompanhar. GET /health retorna OK com o banco acessível e 503 DATABASE_UNAVAILABLE caso contrário. GET /api/categories consulta o PostgreSQL e exige as variáveis de conexão na execução de Application.
 
-O pagamento ainda é simulado (PAYMENT_MODE=SIMULATED, o padrão): o cliente escolhe aprovar ou recusar. Por isso o servidor só inicia nesse modo com APP_HOST e APP_ORIGIN locais (localhost, 127.x.x.x ou ::1) e se recusa a subir com um endereço público. Cada requisição tem até 30 segundos para chegar inteira e cada resposta até 60 segundos para sair; os valores podem ser trocados com -Dsun.net.httpserver.maxReqTime e -Dsun.net.httpserver.maxRspTime.
+Pagamento: PAYMENT_MODE=SIMULATED (o padrão) deixa o cliente escolher aprovar ou recusar, por isso o servidor só inicia nesse modo com APP_HOST e APP_ORIGIN locais (localhost, 127.x.x.x ou ::1). PAYMENT_MODE=MERCADO_PAGO usa o Checkout Pro do Mercado Pago, com a confirmação feita pelo servidor; configuração e teste em [docs/MERCADO-PAGO.md](docs/MERCADO-PAGO.md). Cada requisição tem até 30 segundos para chegar inteira e cada resposta até 60 segundos para sair; os valores podem ser trocados com -Dsun.net.httpserver.maxReqTime e -Dsun.net.httpserver.maxRspTime.
 
 O desenho para publicar a loja (JAR único, proxy reverso com HTTPS, cabeçalhos de segurança e serviço do backend) está em docs/PRODUCAO.md, com os arquivos em deploy/.
 

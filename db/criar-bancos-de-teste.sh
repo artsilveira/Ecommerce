@@ -15,6 +15,7 @@ bancos=(
     counter_sales_test
     custom_orders_test
     inventory_test
+    mercado_pago_test
     password_reset_test
     proposals_test
     quotes_test

@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client'
 import App from './App'
 import './styles.css'
 
+const paymentReturn = /^\/pagamento\/(\d+)\/?$/.exec(window.location.pathname)
+if (paymentReturn) window.history.replaceState(null, '', `/#order/${paymentReturn[1]}`)
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

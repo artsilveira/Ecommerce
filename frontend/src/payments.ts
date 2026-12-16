@@ -3,11 +3,12 @@ import type { Order } from './orders'
 export interface PaymentAttempt {
   id: number
   orderId: number
-  paymentMethod: 'PIX' | 'CARD'
+  paymentMethod: 'PIX' | 'CARD' | 'WALLET'
   status: 'APPROVED' | 'DECLINED'
   amount: number
   failureCode?: string
   createdAt: string
+  provider: 'SIMULATED' | 'MERCADO_PAGO'
 }
 export interface PaymentSubmission {
   payment: PaymentAttempt
@@ -35,3 +36,23 @@ export function clearPaymentKey(userId: number, orderId: number) {
     sessionStorage.removeItem(storageName(userId, orderId))
   } catch {}
 }
+export type PaymentProvider = 'SIMULATED' | 'MERCADO_PAGO'
+let providerRequest: Promise<PaymentProvider> | null = null
+export function loadPaymentProvider() {
+  providerRequest ??= fetch('/api/payments/settings', { credentials: 'same-origin', cache: 'no-store' })
+    .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+    .then((body: { provider: PaymentProvider }) => body.provider)
+    .catch((error) => {
+      providerRequest = null
+      throw error
+    })
+  return providerRequest
+}
+export const paymentMethodLabel = (payment: PaymentAttempt) =>
+  payment.paymentMethod === 'PIX'
+    ? 'Pix'
+    : payment.paymentMethod === 'WALLET'
+      ? 'Saldo Mercado Pago'
+      : payment.provider === 'MERCADO_PAGO'
+        ? 'Cartão'
+        : 'Cartão à vista'
