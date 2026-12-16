@@ -222,7 +222,8 @@ class PaymentHandlerTest {
                     status,
                     new BigDecimal("69.90"),
                     status.equals("DECLINED") ? "SIMULATED_DECLINE" : null,
-                    "2026-12-14T12:00:00Z");
+                    "2026-12-14T12:00:00Z",
+                    "SIMULATED");
             var order = new OrderDetail(
                     9,
                     status.equals("APPROVED") ? "CONFIRMED" : "PENDING_PAYMENT",

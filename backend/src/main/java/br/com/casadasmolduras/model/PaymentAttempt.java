@@ -9,4 +9,5 @@ public record PaymentAttempt(
         String status,
         BigDecimal amount,
         String failureCode,
-        String createdAt) {}
+        String createdAt,
+        String provider) {}

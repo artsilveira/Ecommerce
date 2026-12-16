@@ -1,10 +1,10 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Auth } from './auth'
 import { currency } from './api'
 import { OrderError, orderDate, orderRequest, postOptions, useOrderData } from './orders'
 import type { Order } from './orders'
-import { clearPaymentKey, paymentKey } from './payments'
-import type { PaymentAttempt, PaymentSubmission } from './payments'
+import { clearPaymentKey, loadPaymentProvider, paymentKey, paymentMethodLabel } from './payments'
+import type { PaymentAttempt, PaymentProvider, PaymentSubmission } from './payments'
 
 export default function PaymentPanel({
   order,
@@ -27,6 +27,79 @@ export default function PaymentPanel({
   const [notice, setNotice] = useState('')
   const [noticeStatus, setNoticeStatus] = useState<'APPROVED' | 'DECLINED'>('APPROVED')
   const submitting = useRef(false)
+  const [provider, setProvider] = useState<PaymentProvider | null>(null)
+  const [providerFailed, setProviderFailed] = useState(false)
+  const [providerRevision, setProviderRevision] = useState(0)
+  const checked = useRef(false)
+  useEffect(() => {
+    let active = true
+    setProviderFailed(false)
+    loadPaymentProvider()
+      .then((value) => active && setProvider(value))
+      .catch(() => active && setProviderFailed(true))
+    return () => {
+      active = false
+    }
+  }, [providerRevision])
+  useEffect(() => {
+    if (provider === 'MERCADO_PAGO' && order.status === 'PENDING_PAYMENT' && !checked.current) {
+      checked.current = true
+      void sync(true)
+    }
+  })
+  async function run(action: () => Promise<void>) {
+    if (!auth.session || disabled || submitting.current) return
+    submitting.current = true
+    setBusy(true)
+    onBusyChange(true)
+    setError('')
+    setNotice('')
+    try {
+      await action()
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Não foi possível falar com o Mercado Pago.')
+      if (error instanceof OrderError) {
+        if (error.status === 401) void auth.refresh()
+        else if (error.code === 'ORDER_EXPIRED' || error.code === 'ORDER_NOT_PAYABLE') {
+          try {
+            onOrderChanged(await orderRequest<Order>(`/api/orders/${order.id}`))
+          } catch {}
+        }
+      }
+    } finally {
+      submitting.current = false
+      setBusy(false)
+      onBusyChange(false)
+    }
+  }
+  function checkout() {
+    return run(async () => {
+      const result = await orderRequest<{ checkoutUrl: string }>(
+        `/api/orders/${order.id}/payments/checkout`,
+        postOptions(auth.session!.csrfToken),
+      )
+      window.location.assign(result.checkoutUrl)
+    })
+  }
+  function sync(quiet: boolean) {
+    return run(async () => {
+      const updated = await orderRequest<Order>(
+        `/api/orders/${order.id}/payments/sync`,
+        postOptions(auth.session!.csrfToken),
+      )
+      onOrderChanged(updated)
+      history.refresh()
+      if (updated.status === 'CONFIRMED') {
+        setNoticeStatus('APPROVED')
+        setNotice('Pagamento aprovado pelo Mercado Pago.')
+      } else if (!quiet) {
+        setNoticeStatus('DECLINED')
+        setNotice(
+          'Ainda não recebemos a aprovação do Mercado Pago. Se você pagou com Pix, aguarde alguns instantes e atualize de novo.',
+        )
+      }
+    })
+  }
   async function simulate() {
     if (!auth.session || disabled || submitting.current) return
     submitting.current = true
@@ -78,13 +151,28 @@ export default function PaymentPanel({
   }
   return (
     <section className="checkout-review mt-8" aria-labelledby="payment-title">
-      <p className="eyebrow">Ambiente de demonstração</p>
-      <h2 id="payment-title" className="display-title mt-3 text-2xl">
-        Pagamento simulado
-      </h2>
-      <p className="mt-4 text-sm leading-relaxed text-stone-600">
-        Nenhuma cobrança real será realizada. Não informe dados de cartão ou conta bancária.
-      </p>
+      {provider === 'MERCADO_PAGO' ? (
+        <>
+          <p className="eyebrow">Pagamento</p>
+          <h2 id="payment-title" className="display-title mt-3 text-2xl">
+            Pagar com Mercado Pago
+          </h2>
+          <p className="mt-4 text-sm leading-relaxed text-stone-600">
+            Você vai para a página do Mercado Pago para pagar com Pix ou cartão. Os dados do cartão ficam só com o
+            Mercado Pago. O pedido é confirmado assim que o pagamento for aprovado.
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="eyebrow">Ambiente de demonstração</p>
+          <h2 id="payment-title" className="display-title mt-3 text-2xl">
+            Pagamento simulado
+          </h2>
+          <p className="mt-4 text-sm leading-relaxed text-stone-600">
+            Nenhuma cobrança real será realizada. Não informe dados de cartão ou conta bancária.
+          </p>
+        </>
+      )}
       {notice && (
         <p role="status" className={noticeStatus === 'APPROVED' ? 'form-success mt-5' : 'form-warning mt-5'}>
           {notice}
@@ -95,7 +183,32 @@ export default function PaymentPanel({
           {error}
         </p>
       )}
-      {order.status === 'PENDING_PAYMENT' && (
+      {order.status === 'PENDING_PAYMENT' && providerFailed && (
+        <div className="mt-6">
+          <p className="text-sm text-stone-600">Não foi possível carregar a forma de pagamento.</p>
+          <button className="text-link mt-3" onClick={() => setProviderRevision((value) => value + 1)}>
+            Tentar novamente
+          </button>
+        </div>
+      )}
+      {order.status === 'PENDING_PAYMENT' && provider === 'MERCADO_PAGO' && (
+        <div className="mt-6 grid gap-4" aria-busy={busy}>
+          <p className="text-sm leading-relaxed text-stone-600">
+            Valor integral do pedido: <strong>{currency(order.total)}</strong>. Pague antes do fim da reserva.
+          </p>
+          <button className="button justify-self-start" disabled={busy || disabled} onClick={() => void checkout()}>
+            {busy ? 'Aguarde…' : 'Pagar com Mercado Pago'}
+          </button>
+          <button
+            className="text-link justify-self-start py-2"
+            disabled={busy || disabled}
+            onClick={() => void sync(false)}
+          >
+            Já paguei, atualizar status
+          </button>
+        </div>
+      )}
+      {order.status === 'PENDING_PAYMENT' && provider === 'SIMULATED' && (
         <form
           className="mt-6"
           onSubmit={(event) => {
@@ -157,14 +270,17 @@ export default function PaymentPanel({
             <li key={payment.id} className="payment-attempt">
               <div>
                 <strong className="text-sm">
-                  {payment.status === 'APPROVED' ? 'Aprovado' : 'Recusado'} ·{' '}
-                  {payment.paymentMethod === 'PIX' ? 'Pix' : 'Cartão à vista'}
+                  {payment.status === 'APPROVED' ? 'Aprovado' : 'Recusado'} · {paymentMethodLabel(payment)}
                 </strong>
                 <p className="mt-2 text-xs text-stone-600">
                   Tentativa #{payment.id} · {orderDate(payment.createdAt)}
                 </p>
                 {payment.status === 'DECLINED' && (
-                  <p className="mt-2 text-xs text-stone-600">Recusa simulada para demonstração.</p>
+                  <p className="mt-2 text-xs text-stone-600">
+                    {payment.provider === 'MERCADO_PAGO'
+                      ? 'Recusado pelo Mercado Pago. Nenhum valor foi cobrado.'
+                      : 'Recusa simulada para demonstração.'}
+                  </p>
                 )}
               </div>
               <span className="text-sm">{currency(payment.amount)}</span>

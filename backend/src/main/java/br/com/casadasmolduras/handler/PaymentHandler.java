@@ -11,6 +11,7 @@ import br.com.casadasmolduras.http.RequestBody;
 import br.com.casadasmolduras.http.SessionGuard;
 import br.com.casadasmolduras.model.PaymentRequest;
 import br.com.casadasmolduras.repository.PaymentRepository;
+import br.com.casadasmolduras.service.MercadoPagoCheckout;
 import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
@@ -23,13 +24,21 @@ import java.util.*;
 public class PaymentHandler extends ApiHandler {
     private final PaymentRepository payments;
     private final SessionGuard guard;
+    private final MercadoPagoCheckout checkout;
 
     public PaymentHandler(PaymentRepository payments, SessionGuard guard) {
+        this(payments, guard, null);
+    }
+
+    public PaymentHandler(PaymentRepository payments, SessionGuard guard, MercadoPagoCheckout checkout) {
         super(
-                "no pagamento simulado",
-                "Não foi possível concluir o pagamento simulado. Tente novamente com a mesma confirmação.");
+                checkout == null ? "no pagamento simulado" : "no pagamento",
+                checkout == null
+                        ? "Não foi possível concluir o pagamento simulado. Tente novamente com a mesma confirmação."
+                        : "Não foi possível consultar o pagamento. Tente novamente.");
         this.payments = payments;
         this.guard = guard;
+        this.checkout = checkout;
     }
 
     @Override
@@ -39,7 +48,18 @@ public class PaymentHandler extends ApiHandler {
         String[] parts = exchange.getRequestURI().getPath().split("/", -1);
         if (parts.length < 5 || !parts[1].equals("api") || !parts[2].equals("orders") || !parts[4].equals("payments"))
             throw ApiException.notFound();
-        boolean creation = parts.length == 6 && parts[5].equals("simulate");
+        String action = parts.length == 6 ? parts[5] : "";
+        if (checkout != null && (action.equals("checkout") || action.equals("sync"))) {
+            long orderId = PathIds.parse(parts[3], "INVALID_ORDER_ID", "Identificador de pedido inválido.");
+            Methods.require(exchange, "POST");
+            long userId = guard.requireUser(exchange, true).id();
+            RequestBody.requireEmpty(exchange, "Esta ação não aceita corpo.");
+            if (action.equals("checkout"))
+                JsonResponse.send(exchange, 201, Map.of("checkoutUrl", checkout.start(userId, orderId)));
+            else JsonResponse.send(exchange, 200, checkout.sync(userId, orderId));
+            return;
+        }
+        boolean creation = checkout == null && action.equals("simulate");
         boolean byKey = parts.length == 7 && parts[5].equals("by-key");
         if (!creation && !byKey && parts.length != 5) throw ApiException.notFound();
         long orderId = PathIds.parse(parts[3], "INVALID_ORDER_ID", "Identificador de pedido inválido.");

@@ -39,6 +39,7 @@ const attempt = (id: number, status: 'APPROVED' | 'DECLINED', method: 'PIX' | 'C
   createdAt: new Date().toISOString(),
 })
 async function setup(page: Page) {
+  await page.route('**/api/payments/settings', (route) => route.fulfill({ json: { provider: 'SIMULATED' } }))
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: session }))
   await page.route('**/api/categories', (route) => route.fulfill({ json: [] }))
   await page.route('**/api/products?*', (route) =>
@@ -196,4 +197,46 @@ test('pedido cancelado mostra histórico sem formulário de pagamento', async ({
   await expect(page.getByRole('button', { name: 'Simular pagamento', exact: true })).toHaveCount(0)
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('com Mercado Pago o cliente vai para o pagamento e o retorno confirma o pedido', async ({ page }) => {
+  await setup(page)
+  await page.route('**/api/payments/settings', (route) => route.fulfill({ json: { provider: 'MERCADO_PAGO' } }))
+  let approved = false
+  const syncs: string[] = []
+  await page.route('**/api/orders/9/payments/sync', (route) => {
+    syncs.push(route.request().headers()['x-csrf-token'])
+    return route.fulfill({ json: { ...initialOrder, status: approved ? 'CONFIRMED' : 'PENDING_PAYMENT' } })
+  })
+  await page.route('**/api/orders/9/payments', (route) =>
+    route.fulfill({
+      json: approved ? [{ ...attempt(1, 'APPROVED', 'CARD'), provider: 'MERCADO_PAGO' }] : [],
+    }),
+  )
+  await page.route('**/api/orders/9/payments/checkout', (route) =>
+    route.fulfill({
+      status: 201,
+      json: { checkoutUrl: 'https://pagamento.exemplo.test/checkout?pref_id=9' },
+    }),
+  )
+  await page.route('https://pagamento.exemplo.test/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<h1>Mercado Pago de teste</h1>' }),
+  )
+  await page.goto('/#order/9')
+  await expect(page.getByRole('heading', { name: 'Pagar com Mercado Pago' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Simular pagamento', exact: true })).toHaveCount(0)
+  await expect.poll(() => syncs.length).toBe(1)
+  expect(syncs[0]).toBe(session.csrfToken)
+  await page.getByRole('button', { name: 'Já paguei, atualizar status' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Ainda não recebemos a aprovação' })).toBeVisible()
+  await page.getByRole('button', { name: 'Pagar com Mercado Pago' }).click()
+  await expect(page.getByRole('heading', { name: 'Mercado Pago de teste' })).toBeVisible()
+
+  approved = true
+  await page.goto('/pagamento/9?collection_status=approved&external_reference=pedido-9')
+  await expect(page).toHaveURL(/\/#order\/9$/)
+  await expect(page.getByRole('status').filter({ hasText: 'Pagamento aprovado pelo Mercado Pago.' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: /^Confirmado$/ })).toBeVisible()
+  await expect(page.getByText('Aprovado · Cartão', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Pagar com Mercado Pago' })).toHaveCount(0)
 })

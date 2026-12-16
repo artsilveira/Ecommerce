@@ -1,5 +1,7 @@
 # Pagamentos simulados
 
+Este documento trata do modo SIMULATED. O pagamento real está em [MERCADO-PAGO.md](MERCADO-PAGO.md).
+
 ## Escopo e ambiente
 
 Pix e cartão à vista exclusivamente simulados, com seleção explícita de aprovação ou recusa na interface. O adaptador SimulatedPaymentGateway não acessa bancos, adquirentes, APIs de cobrança, dados de cartão ou QR de pagamento. O valor é sempre o total integral registrado no pedido.
