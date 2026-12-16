@@ -191,7 +191,6 @@ public class OrderRepository {
     }
 
     public OrderDetail find(long userId, long orderId) throws SQLException {
-        expirePending();
         try (Connection connection = open()) {
             return detail(connection, userId, orderId);
         }
@@ -224,7 +223,6 @@ public class OrderRepository {
     }
 
     public List<OrderDetail> list(long userId) throws SQLException {
-        expirePending();
         try (Connection connection = open();
                 PreparedStatement statement = connection.prepareStatement(
                         "SELECT id FROM public.orders WHERE user_id = ? ORDER BY id DESC LIMIT 20")) {
@@ -305,6 +303,11 @@ public class OrderRepository {
         return count;
     }
 
+    static String effectiveStatus(String alias) {
+        return "CASE WHEN " + alias + "status = 'PENDING_PAYMENT' AND " + alias
+                + "reservation_expires_at <= CURRENT_TIMESTAMP THEN 'EXPIRED' ELSE " + alias + "status END";
+    }
+
     void release(Connection connection, long orderId, Long userId, String status, String reason) throws SQLException {
         List<long[]> quantities = new ArrayList<>();
         try (PreparedStatement statement = connection.prepareStatement(
@@ -335,7 +338,8 @@ public class OrderRepository {
 
     static OrderDetail detail(Connection connection, long userId, long id) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(
-                "SELECT id, status, fulfillment_method, recipient_name, delivery_zone, delivery_address, subtotal, shipping_fee, total, created_at, reservation_expires_at FROM public.orders WHERE id = ? AND user_id = ?")) {
+                "SELECT id, " + effectiveStatus("")
+                        + " AS status, fulfillment_method, recipient_name, delivery_zone, delivery_address, subtotal, shipping_fee, total, created_at, reservation_expires_at FROM public.orders WHERE id = ? AND user_id = ?")) {
             statement.setLong(1, id);
             statement.setLong(2, userId);
             try (ResultSet result = statement.executeQuery()) {
