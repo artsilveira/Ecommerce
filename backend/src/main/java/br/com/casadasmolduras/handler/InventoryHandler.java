@@ -2,6 +2,7 @@ package br.com.casadasmolduras.handler;
 
 import br.com.casadasmolduras.exception.*;
 import br.com.casadasmolduras.http.*;
+import br.com.casadasmolduras.http.JsonResponse;
 import br.com.casadasmolduras.model.*;
 import br.com.casadasmolduras.repository.InventoryRepository;
 import com.google.gson.Strictness;
