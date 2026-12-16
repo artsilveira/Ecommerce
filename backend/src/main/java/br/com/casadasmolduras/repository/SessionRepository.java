@@ -7,6 +7,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -14,7 +15,7 @@ import java.util.Optional;
 
 public class SessionRepository {
     public void create(long userId, String tokenHash, Instant expiresAt, String previousHash) throws SQLException {
-        try (Connection connection = DatabaseConnection.open()) {
+        try (Connection connection = open()) {
             connection.setAutoCommit(false);
             try {
                 if (previousHash != null) revoke(connection, previousHash);
@@ -40,34 +41,56 @@ public class SessionRepository {
         }
     }
 
-    public Optional<RegisteredUser> findActiveUser(String tokenHash) throws SQLException {
+    public Optional<RegisteredUser> findActiveUser(String tokenHash, Duration adminIdle, Duration customerIdle)
+            throws SQLException {
         String sql = """
-            SELECT u.id, u.name, u.email, u.role
+            SELECT u.id, u.name, u.email, u.role,
+                   s.last_seen_at < CURRENT_TIMESTAMP - interval '1 minute' AS stale
             FROM public.sessions AS s
             JOIN public.users AS u ON u.id = s.user_id
             WHERE s.token_hash = ?
               AND s.revoked_at IS NULL
               AND s.expires_at > CURRENT_TIMESTAMP
+              AND s.last_seen_at > CURRENT_TIMESTAMP
+                  - make_interval(secs => CASE WHEN u.role = 'ADMIN' THEN ? ELSE ? END)
               AND u.is_active = true
             """;
-        try (Connection connection = DatabaseConnection.open();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, tokenHash);
-            try (ResultSet result = statement.executeQuery()) {
-                if (!result.next()) return Optional.empty();
-                return Optional.of(new RegisteredUser(
-                        result.getLong("id"),
-                        result.getString("name"),
-                        result.getString("email"),
-                        result.getString("role")));
+        try (Connection connection = open()) {
+            RegisteredUser user;
+            boolean stale;
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setString(1, tokenHash);
+                statement.setLong(2, adminIdle.toSeconds());
+                statement.setLong(3, customerIdle.toSeconds());
+                try (ResultSet result = statement.executeQuery()) {
+                    if (!result.next()) return Optional.empty();
+                    user = new RegisteredUser(
+                            result.getLong("id"),
+                            result.getString("name"),
+                            result.getString("email"),
+                            result.getString("role"));
+                    stale = result.getBoolean("stale");
+                }
             }
+            if (stale) {
+                try (PreparedStatement statement = connection.prepareStatement(
+                        "UPDATE public.sessions SET last_seen_at = CURRENT_TIMESTAMP WHERE token_hash = ?")) {
+                    statement.setString(1, tokenHash);
+                    statement.executeUpdate();
+                }
+            }
+            return Optional.of(user);
         }
     }
 
     public void revoke(String tokenHash) throws SQLException {
-        try (Connection connection = DatabaseConnection.open()) {
+        try (Connection connection = open()) {
             revoke(connection, tokenHash);
         }
+    }
+
+    protected Connection open() throws SQLException {
+        return DatabaseConnection.open();
     }
 
     private void revoke(Connection connection, String tokenHash) throws SQLException {

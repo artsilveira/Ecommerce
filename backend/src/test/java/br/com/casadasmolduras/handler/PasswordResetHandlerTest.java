@@ -177,6 +177,9 @@ class PasswordResetHandlerTest {
         assertEquals(400, weak.statusCode());
         assertEquals("INVALID_PASSWORD", json(weak).get("error").getAsString());
         assertEquals(400, confirm(token, " ".repeat(20)).statusCode());
+        var common = confirm(token, "123456789012345");
+        assertEquals(400, common.statusCode());
+        assertEquals("WEAK_PASSWORD", json(common).get("error").getAsString());
         assertEquals(200, confirm(token, NEW_PASSWORD).statusCode());
     }
 

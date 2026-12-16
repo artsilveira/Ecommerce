@@ -95,6 +95,15 @@ class RegisterHandlerTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"123456789012345", "aaaaabbbbbaaaaa", "cliente.teste.2026!", "CasaDasMolduras2026"})
+    void commonOrPersonalPasswordsAreRefused(String password) throws Exception {
+        var response = post(body("Cliente", "cliente.teste@exemplo.test", password));
+        assertEquals(400, response.statusCode());
+        assertEquals("WEAK_PASSWORD", json(response).get("error").getAsString());
+        assertTrue(repository.users.isEmpty());
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"role", "is_active", "password_hash", "id"})
     void refusesClientControlledPrivileges(String field) throws Exception {
         JsonObject request = JsonParser.parseString(body("Cliente", "cliente@exemplo.test", PASSWORD))

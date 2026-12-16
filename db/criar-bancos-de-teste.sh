@@ -19,6 +19,7 @@ bancos=(
     proposals_test
     quotes_test
     retention_test
+    sessions_test
     support_requests_test
 )
 
