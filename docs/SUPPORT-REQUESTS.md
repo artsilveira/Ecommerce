@@ -72,7 +72,7 @@ POST exige sessão, origem permitida e X-CSRF-Token. Abertura, decisão e cancel
 { "expectedStatus": "CONFIRMED", "reason": "Cliente desistiu antes da preparação." }
 ```
 
-Descrição e resolução aceitam até 2000 caracteres com quebras de linha; o motivo do cancelamento, até 500 em uma linha. Detalhes de pedido e encomenda passam a incluir refunds.
+Descrição e resolução aceitam até 2000 caracteres com quebras de linha; o motivo do cancelamento, até 500 em uma linha. O detalhe administrativo do pedido e o detalhe da encomenda passam a incluir refunds; para o cliente, os reembolsos do pedido vêm de GET /api/orders/{id}/refunds.
 
 ## Concorrência e recuperação
 
