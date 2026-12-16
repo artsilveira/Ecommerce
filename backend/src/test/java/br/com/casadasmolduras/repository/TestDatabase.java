@@ -34,6 +34,10 @@ final class TestDatabase {
         }
     }
 
+    String url() {
+        return url;
+    }
+
     Connection app() throws SQLException {
         return DriverManager.getConnection(url, "ecommerce_app", "");
     }
