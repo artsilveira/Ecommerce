@@ -130,6 +130,7 @@ class CustomOrderRepositoryIntegrationTest{
         assertEquals("AWAITING_DEPOSIT",approve(id,pickup(1),UUID.randomUUID()).order().status());
     }
     @Test void listingsAreScopedAndRuntimeRoleCannotRewriteOrders()throws Exception{
+        long movements=stockMovements();
         long foreign=quote(other);publish(foreign,0,"50.00");
         var request=pickup(1);var foreignOrder=orders.approve(other,foreign,new ApprovalRequest(1,"PICKUP","Outra",null,null),orders.review(other,foreign,new ApprovalRequest(1,"PICKUP","Outra",null,null)).reviewHash(),UUID.randomUUID()).order();
         long mine=proposed("60.00");var own=approve(mine,request,UUID.randomUUID()).order();
@@ -143,9 +144,13 @@ class CustomOrderRepositoryIntegrationTest{
         for(String privilege:List.of("UPDATE","DELETE"))
             assertEquals(0,number("SELECT CASE WHEN has_table_privilege('ecommerce_app','public.custom_orders','"+privilege+"') THEN 1 ELSE 0 END"));
         assertEquals(0,number("SELECT CASE WHEN has_column_privilege('ecommerce_app','public.custom_orders','status','INSERT') THEN 1 ELSE 0 END"));
-        assertEquals(0,number("SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('product_variants','stock_movements')"));
+        assertEquals(movements,stockMovements());
     }
 
+    static long stockMovements()throws SQLException{
+        if(number("SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name='stock_movements'")==0)return 0;
+        return number("SELECT count(*) FROM public.stock_movements");
+    }
     static CustomOrderPaymentRepository.Submission pay(long order,String outcome,UUID key)throws SQLException{return payments.simulate(customer,order,key,new PaymentRequest("PIX",outcome));}
     static CustomOrder move(long order,String from,String to)throws SQLException{return orders.transition(actor,order,UUID.randomUUID(),new CustomOrderTransitionRequest(from,to,"Etapa registrada pela loja.")).order();}
     @Test void pickupJourneyChargesDepositThenBalanceAndCompletes()throws Exception{

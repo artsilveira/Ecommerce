@@ -52,13 +52,24 @@ public class AdminOrderHandler implements HttpHandler {
         String[] parts = path.split("/", -1);
         if (parts.length < 5 || !parts[1].equals("api") || !parts[2].equals("admin") || !parts[3].equals("orders")) throw notFound();
         boolean transition = parts.length == 6 && parts[5].equals("transitions");
+        boolean cancellation = parts.length == 6 && parts[5].equals("cancellation");
         boolean byKey = parts.length == 8 && parts[5].equals("transitions") && parts[6].equals("by-key");
-        if (!transition && !byKey && parts.length != 5) throw notFound();
+        if (!transition && !cancellation && !byKey && parts.length != 5) throw notFound();
         long id;
         try { if (!parts[4].matches("[1-9][0-9]*")) throw new NumberFormatException(); id = Long.parseLong(parts[4]); }
         catch (NumberFormatException exception) { throw new CheckoutException(400, "INVALID_ORDER_ID", "Identificador de pedido inválido."); }
-        method(exchange, transition ? "POST" : "GET");
-        if (transition) {
+        method(exchange, transition || cancellation ? "POST" : "GET");
+        if (cancellation) {
+            List<String> keys = exchange.getRequestHeaders().getOrDefault("Idempotency-Key", List.of());
+            if (keys.size() != 1) throw new CheckoutException(400, "INVALID_IDEMPOTENCY_KEY", "Informe uma chave UUID em Idempotency-Key.");
+            UUID key = uuid(keys.getFirst());
+            Map<String, String> fields = fields(exchange, Set.of("expectedStatus", "reason"), "INVALID_ORDER_CANCELLATION", "Informe expectedStatus e motivo de 1 a 500 caracteres válidos.");
+            OrderCancellationRequest request;
+            try { request = new OrderCancellationRequest(fields.get("expectedStatus"), fields.get("reason")); }
+            catch (IllegalArgumentException exception) { throw new CheckoutException(400, "INVALID_ORDER_CANCELLATION", "Informe expectedStatus e motivo de 1 a 500 caracteres válidos."); }
+            var result = orders.cancel(actorId, id, key, request);
+            JsonResponse.send(exchange, result.replayed() ? 200 : 201, result);
+        } else if (transition) {
             List<String> keys = exchange.getRequestHeaders().getOrDefault("Idempotency-Key", List.of());
             if (keys.size() != 1) throw new CheckoutException(400, "INVALID_IDEMPOTENCY_KEY", "Informe uma chave UUID em Idempotency-Key.");
             UUID key = uuid(keys.getFirst());
@@ -82,6 +93,11 @@ public class AdminOrderHandler implements HttpHandler {
         } catch (IllegalArgumentException exception) { throw new CheckoutException(400, "INVALID_ADMIN_QUERY", "Informe página positiva, status e modalidade válidos, sem parâmetros repetidos ou desconhecidos."); }
     }
     private static OrderTransitionRequest parse(HttpExchange exchange) throws IOException {
+        Map<String, String> fields = fields(exchange, Set.of("expectedStatus", "newStatus", "reason"), "INVALID_ORDER_TRANSITION", "Informe expectedStatus, newStatus e motivo de 1 a 500 caracteres válidos.");
+        try { return new OrderTransitionRequest(fields.get("expectedStatus"), fields.get("newStatus"), fields.get("reason")); }
+        catch (IllegalArgumentException exception) { throw new CheckoutException(400, "INVALID_ORDER_TRANSITION", "Informe expectedStatus, newStatus e motivo de 1 a 500 caracteres válidos."); }
+    }
+    private static Map<String, String> fields(HttpExchange exchange, Set<String> names, String code, String message) throws IOException {
         String type = exchange.getRequestHeaders().getFirst("Content-Type");
         if (type == null || !type.split(";", 2)[0].strip().equalsIgnoreCase("application/json")) throw new CheckoutException(415, "UNSUPPORTED_MEDIA_TYPE", "Envie application/json em UTF-8.");
         byte[] bytes = exchange.getRequestBody().readNBytes(8193);
@@ -93,13 +109,13 @@ public class AdminOrderHandler implements HttpHandler {
                 reader.setStrictness(Strictness.STRICT); reader.beginObject();
                 while (reader.hasNext()) {
                     String name = reader.nextName();
-                    if (!Set.of("expectedStatus", "newStatus", "reason").contains(name) || fields.containsKey(name) || reader.peek() != JsonToken.STRING) throw new IllegalArgumentException();
+                    if (!names.contains(name) || fields.containsKey(name) || reader.peek() != JsonToken.STRING) throw new IllegalArgumentException();
                     fields.put(name, reader.nextString());
                 }
-                reader.endObject(); if (reader.peek() != JsonToken.END_DOCUMENT || fields.size() != 3) throw new IllegalArgumentException();
+                reader.endObject(); if (reader.peek() != JsonToken.END_DOCUMENT || fields.size() != names.size()) throw new IllegalArgumentException();
             }
-            return new OrderTransitionRequest(fields.get("expectedStatus"), fields.get("newStatus"), fields.get("reason"));
-        } catch (IOException | IllegalArgumentException | IllegalStateException exception) { throw new CheckoutException(400, "INVALID_ORDER_TRANSITION", "Informe expectedStatus, newStatus e motivo de 1 a 500 caracteres válidos."); }
+            return fields;
+        } catch (IOException | IllegalArgumentException | IllegalStateException exception) { throw new CheckoutException(400, code, message); }
     }
     private static void method(HttpExchange exchange, String expected) {
         if (!exchange.getRequestMethod().equals(expected)) { exchange.getResponseHeaders().set("Allow", expected); throw new CheckoutException(405, "METHOD_NOT_ALLOWED", "Método não permitido."); }

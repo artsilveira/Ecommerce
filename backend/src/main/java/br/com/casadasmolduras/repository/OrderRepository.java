@@ -7,6 +7,7 @@ import br.com.casadasmolduras.model.CheckoutRequest;
 import br.com.casadasmolduras.model.CheckoutReview;
 import br.com.casadasmolduras.model.OrderDetail;
 import br.com.casadasmolduras.model.OrderLine;
+import br.com.casadasmolduras.model.Refund;
 import br.com.casadasmolduras.service.CheckoutHashes;
 import java.math.BigDecimal;
 import java.sql.*;
@@ -152,6 +153,9 @@ public class OrderRepository {
                 OrderDetail order = detail(connection, userId, orderId); connection.commit(); return order;
             } catch (SQLException | RuntimeException exception) { rollback(connection, exception); throw exception; }
         }
+    }
+    public List<Refund> refunds(long userId, long orderId) throws SQLException {
+        try (Connection connection = open()) { detail(connection, userId, orderId); return Refunds.forOrder(connection, orderId); }
     }
     public int expirePending() throws SQLException {
         int count = 0;

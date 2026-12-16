@@ -3,6 +3,7 @@ package br.com.casadasmolduras.repository;
 import br.com.casadasmolduras.config.DatabaseConnection;
 import br.com.casadasmolduras.exception.CheckoutException;
 import br.com.casadasmolduras.model.*;
+import br.com.casadasmolduras.service.SupportHashes;
 import java.sql.*;
 import java.time.OffsetDateTime;
 import java.util.*;
@@ -81,6 +82,35 @@ public class AdminOrderRepository {
             } catch (SQLException | RuntimeException exception) { OrderRepository.rollback(connection, exception); throw exception; }
         }
     }
+    public Transition cancel(long actorId, long orderId, UUID key, OrderCancellationRequest request) throws SQLException {
+        try (Connection connection = open()) {
+            connection.setAutoCommit(false);
+            try {
+                lockKey(connection, key);
+                try (PreparedStatement statement = connection.prepareStatement("SELECT order_id, performed_by, previous_status, new_status, reason FROM public.order_history WHERE operation_key = ?")) {
+                    statement.setObject(1, key);
+                    try (ResultSet result = statement.executeQuery()) {
+                        if (result.next()) {
+                            if (result.getLong("order_id") != orderId || !Objects.equals(result.getObject("performed_by", Long.class), actorId)
+                                    || !Objects.equals(result.getString("previous_status"), request.expectedStatus())
+                                    || !"CANCELLED".equals(result.getString("new_status")) || !Objects.equals(result.getString("reason"), request.reason()))
+                                throw new CheckoutException(409, "CANCELLATION_IDEMPOTENCY_CONFLICT", "Esta confirmação já está associada a outra operação de pedido.");
+                            lockRead(connection, orderId); AdminOrderDetail current = detail(connection, orderId); connection.commit(); return new Transition(current, true);
+                        }
+                    }
+                }
+                String current;
+                try (PreparedStatement statement = connection.prepareStatement("SELECT status FROM public.orders WHERE id = ? FOR UPDATE")) {
+                    statement.setLong(1, orderId);
+                    try (ResultSet result = statement.executeQuery()) { if (!result.next()) throw notFound(); current = result.getString("status"); }
+                }
+                if (!current.equals(request.expectedStatus())) throw new CheckoutException(409, "ORDER_STATUS_CHANGED", "O pedido foi atualizado por outra operação. Confira a situação atual antes de continuar.");
+                if (!current.equals("CONFIRMED")) throw new CheckoutException(409, "ORDER_NOT_CANCELLABLE", "Somente pedidos pagos que ainda não entraram em preparação podem ser cancelados diretamente. Nos demais casos, use uma solicitação de atendimento.");
+                Refunds.refundOrder(connection, actorId, orderId, current, null, key, request.reason(), SupportHashes.cancellation(actorId, orderId, request), true);
+                AdminOrderDetail updated = detail(connection, orderId); connection.commit(); return new Transition(updated, false);
+            } catch (SQLException | RuntimeException exception) { OrderRepository.rollback(connection, exception); throw exception; }
+        }
+    }
     public Transition findByKey(long actorId, long orderId, UUID key) throws SQLException {
         try (Connection connection = open()) {
             connection.setAutoCommit(false);
@@ -106,7 +136,7 @@ public class AdminOrderRepository {
             statement.setLong(1, orderId);
             try (ResultSet result = statement.executeQuery()) { while (result.next()) history.add(new AdminOrderDetail.History(result.getLong("id"), result.getObject("performed_by", Long.class), result.getString("actor_name"), result.getString("previous_status"), result.getString("new_status"), result.getString("reason"), result.getObject("created_at", OffsetDateTime.class).toInstant().toString())); }
         }
-        return new AdminOrderDetail(order, customer, history, OrderTransitions.allowed(order.status(), order.fulfillmentMethod()));
+        return new AdminOrderDetail(order, customer, history, OrderTransitions.allowed(order.status(), order.fulfillmentMethod()), Refunds.forOrder(connection, orderId));
     }
     private static void lockRead(Connection connection, long orderId) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement("SELECT id FROM public.orders WHERE id = ? FOR SHARE")) {

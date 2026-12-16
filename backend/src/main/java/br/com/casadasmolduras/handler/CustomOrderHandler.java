@@ -73,6 +73,11 @@ public class CustomOrderHandler implements HttpHandler{
             String[] parts=rest.split("/",-1);
             long id=id(parts[0],"INVALID_CUSTOM_ORDER_ID","Identificador de encomenda inválido.");
             if(parts.length==1){allow(exchange,"GET");JsonResponse.send(exchange,200,orders.find(admin?null:user(exchange,false),id));return;}
+            if(!admin&&parts.length==2&&parts[1].equals("cancel")){
+                allow(exchange,"POST");long userId=user(exchange,true);
+                if(exchange.getRequestBody().readNBytes(1).length!=0)throw new CheckoutException(400,"INVALID_REQUEST","Cancelamento não aceita corpo.");
+                JsonResponse.send(exchange,200,orders.cancel(userId,id));return;
+            }
             String section=admin?"transitions":"payments";
             if(!parts[1].equals(section))throw notFound();
             if(parts.length==2&&!admin){allow(exchange,"GET");JsonResponse.send(exchange,200,payments.list(user(exchange,false),id));return;}

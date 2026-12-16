@@ -170,7 +170,7 @@ public class CustomOrderRepository {
                     int index = 1;
                     for (Object arg : args) statement.setObject(index++, arg);
                     statement.setLong(index, (long)(page - 1) * 20);
-                    try (ResultSet result = statement.executeQuery()) { while (result.next()) items.add(map(result, userId == null, List.of(), List.of())); }
+                    try (ResultSet result = statement.executeQuery()) { while (result.next()) items.add(map(result, userId == null, List.of(), List.of(), List.of())); }
                 }
                 boolean more = items.size() > 20; if (more) items.removeLast();
                 connection.commit(); return new CustomOrderPage(List.copyOf(items), page, 20, more);
@@ -178,6 +178,26 @@ public class CustomOrderRepository {
         }
     }
 
+    public CustomOrder cancel(long userId, long orderId) throws SQLException {
+        try (Connection connection = open()) {
+            connection.setAutoCommit(false);
+            try {
+                String status;
+                try (PreparedStatement statement = connection.prepareStatement("SELECT o.status FROM public.custom_orders o JOIN public.quotes q ON q.id = o.quote_id WHERE o.id = ? AND q.user_id = ? FOR UPDATE OF o")) {
+                    statement.setLong(1, orderId); statement.setLong(2, userId);
+                    try (ResultSet result = statement.executeQuery()) { if (!result.next()) throw notFound(); status = result.getString(1); }
+                }
+                if (!status.equals("CANCELLED")) {
+                    if (!status.equals("AWAITING_DEPOSIT")) throw new CheckoutException(409, "CUSTOM_ORDER_NOT_CANCELLABLE", "Depois do pagamento do sinal, o cancelamento é analisado pelo atendimento.");
+                    try (PreparedStatement statement = connection.prepareStatement("UPDATE public.custom_orders SET status = 'CANCELLED' WHERE id = ? AND status = 'AWAITING_DEPOSIT'")) {
+                        statement.setLong(1, orderId); if (statement.executeUpdate() != 1) throw new SQLException("Estado inconsistente.", "23514");
+                    }
+                    history(connection, orderId, userId, "AWAITING_DEPOSIT", "CANCELLED", "Encomenda cancelada pelo cliente antes do pagamento do sinal.");
+                }
+                CustomOrder order = detail(connection, userId, orderId); connection.commit(); return order;
+            } catch (SQLException | RuntimeException exception) { OrderRepository.rollback(connection, exception); throw exception; }
+        }
+    }
     public record Transition(CustomOrder order, boolean replayed) { }
     public Transition transition(long actorId, long orderId, UUID key, CustomOrderTransitionRequest request) throws SQLException {
         try (Connection connection = open()) {
@@ -208,8 +228,9 @@ public class CustomOrderRepository {
                 }
                 if (!current.equals(request.expectedStatus())) throw new CheckoutException(409, "CUSTOM_ORDER_STATUS_CHANGED", "A encomenda foi atualizada por outra operação. Confira a situação atual antes de continuar.");
                 if (!CustomOrderTransitions.allowed(current, method, balance).contains(request.newStatus())) throw new CheckoutException(409, "INVALID_CUSTOM_ORDER_TRANSITION", "Esta etapa não é permitida para a situação e o recebimento da encomenda.");
-                if (!approved(connection, orderId, "DEPOSIT", deposit)) throw new CheckoutException(409, "CUSTOM_ORDER_PAYMENT_REQUIRED", "A encomenda precisa ter o sinal aprovado para avançar.");
-                if (!current.equals("IN_PRODUCTION") && balance.signum() > 0 && !approved(connection, orderId, "BALANCE", balance))
+                boolean cancellation = request.newStatus().equals("CANCELLED");
+                if (!cancellation && !approved(connection, orderId, "DEPOSIT", deposit)) throw new CheckoutException(409, "CUSTOM_ORDER_PAYMENT_REQUIRED", "A encomenda precisa ter o sinal aprovado para avançar.");
+                if (!cancellation && !current.equals("IN_PRODUCTION") && balance.signum() > 0 && !approved(connection, orderId, "BALANCE", balance))
                     throw new CheckoutException(409, "CUSTOM_ORDER_PAYMENT_REQUIRED", "A encomenda precisa ter o saldo aprovado para avançar.");
                 try (PreparedStatement statement = connection.prepareStatement("UPDATE public.custom_orders SET status = ? WHERE id = ? AND status = ?")) {
                     statement.setString(1, request.newStatus()); statement.setLong(2, orderId); statement.setString(3, current);
@@ -267,7 +288,7 @@ public class CustomOrderRepository {
                     rows.setLong(1, id);
                     try (ResultSet row = rows.executeQuery()) { while (row.next()) payments.add(payment(row)); }
                 }
-                return map(result, userId == null, List.copyOf(history), List.copyOf(payments));
+                return map(result, userId == null, List.copyOf(history), List.copyOf(payments), Refunds.forCustomOrder(connection, id));
             }
         }
     }
@@ -283,7 +304,7 @@ public class CustomOrderRepository {
         }
         return date;
     }
-    private static CustomOrder map(ResultSet result, boolean admin, List<CustomOrder.HistoryEntry> history, List<CustomOrderPayment> payments) throws SQLException {
+    private static CustomOrder map(ResultSet result, boolean admin, List<CustomOrder.HistoryEntry> history, List<CustomOrderPayment> payments, List<Refund> refunds) throws SQLException {
         OffsetDateTime started = result.getObject("production_started_at", OffsetDateTime.class);
         String status = result.getString("status"), method = result.getString("fulfillment_method");
         BigDecimal balance = result.getBigDecimal("balance_amount");
@@ -294,7 +315,7 @@ public class CustomOrderRepository {
             result.getObject("accepted_at", OffsetDateTime.class).toInstant().toString(),
             started == null ? null : started.toInstant().toString(), started == null ? null : readyDate(started, result.getInt("production_days")).toString(),
             admin ? new CustomOrder.Customer(result.getLong("customer_id"), result.getString("customer_name"), result.getString("customer_email")) : null,
-            history, payments, admin ? CustomOrderTransitions.allowed(status, method, balance) : null);
+            history, payments, admin ? CustomOrderTransitions.allowed(status, method, balance) : null, refunds);
     }
     static void history(Connection connection, long orderId, Long userId, String previous, String next, String reason) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement("INSERT INTO public.custom_order_history (custom_order_id, performed_by, previous_status, new_status, reason, operation_key) VALUES (?, ?, ?, ?, ?, ?)")) {
