@@ -10,6 +10,8 @@ import br.com.casadasmolduras.repository.ProposalRepository;
 import br.com.casadasmolduras.config.ProposalSettings;
 import br.com.casadasmolduras.handler.QuoteHandler;
 import br.com.casadasmolduras.repository.QuoteRepository;
+import br.com.casadasmolduras.handler.CatalogAdminHandler;
+import br.com.casadasmolduras.repository.CatalogAdminRepository;
 import br.com.casadasmolduras.handler.InventoryHandler;
 import br.com.casadasmolduras.repository.InventoryRepository;
 import br.com.casadasmolduras.handler.AdminOrderHandler;
@@ -78,6 +80,7 @@ public class Application {
         });
         server.createContext("/api/admin/orders", new AdminOrderHandler(new AdminOrderRepository(orders), new SessionGuard(authentication, authSettings)));
         server.createContext("/api/admin/inventory", new InventoryHandler(new InventoryRepository(), new SessionGuard(authentication, authSettings)));
+        server.createContext("/api/admin/catalog", new CatalogAdminHandler(new CatalogAdminRepository(), new SessionGuard(authentication, authSettings)));
         var quotes = new QuoteRepository();
         var proposals = new ProposalRepository(ProposalSettings.fromEnvironment());
         var customerQuotes = new QuoteHandler(quotes, new SessionGuard(authentication, authSettings), false);
