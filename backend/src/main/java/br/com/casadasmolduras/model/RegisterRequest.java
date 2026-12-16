@@ -28,9 +28,7 @@ public final class RegisterRequest {
         if (localPart.length() > 64 || localPart.startsWith(".") || localPart.endsWith(".") || localPart.contains("..")) {
             throw new IllegalArgumentException("Email inválido.");
         }
-        int passwordLength = password.codePointCount(0, password.length());
-        if (passwordLength < 15 || passwordLength > 128 || password.isBlank()
-                || hasUnpairedSurrogate(password) || hasUnpairedSurrogate(name)) {
+        if (!validPassword(password) || hasUnpairedSurrogate(name)) {
             throw new IllegalArgumentException("Senha deve conter de 15 a 128 caracteres válidos.");
         }
         this.name = name;
@@ -41,6 +39,12 @@ public final class RegisterRequest {
     public String name() { return name; }
     public String email() { return email; }
     public String password() { return password; }
+
+    public static boolean validPassword(String password) {
+        if (password == null) return false;
+        int length = password.codePointCount(0, password.length());
+        return length >= 15 && length <= 128 && !password.isBlank() && !hasUnpairedSurrogate(password);
+    }
 
     private static boolean hasUnpairedSurrogate(String value) {
         return value.codePoints().anyMatch(codePoint -> codePoint >= 0xD800 && codePoint <= 0xDFFF);

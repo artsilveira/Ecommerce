@@ -7,6 +7,7 @@
 | POST /api/auth/login | Verifica credenciais e cria sessão; HTTP 200 |
 | GET /api/auth/me | Retorna usuário da sessão; HTTP 200 |
 | POST /api/auth/logout | Revoga a sessão e expira o cookie; HTTP 204 |
+| POST /api/auth/password-reset/request e /confirm | Recuperação de senha por email; contrato em [PASSWORD-RESET.md](PASSWORD-RESET.md) |
 
 Login exige application/json em UTF-8, com exatamente email e password como strings. Limite de 16 KiB; campos desconhecidos, duplicados, nulos, JSON inválido e conteúdo adicional retornam 400. Tipo de conteúdo diferente retorna 415; excesso de corpo retorna 413. Email é normalizado com strip e minúsculas; senha mantém seu conteúdo e aceita de 1 a 128 pontos de código para verificação. A política de novos cadastros permanece de 15 a 128.
 
@@ -77,6 +78,6 @@ Login e me devem retornar os mesmos dados públicos de usuário; logout retorna 
 
 Testes automatizados usam repositórios controlados e hashing real: login, erro genérico de credenciais, rotação, revogação, expiração, conta inativa, atributos de cookie, CSRF, origem, corpo e contrato HTTP. Não alteram o PostgreSQL.
 
-Limites atuais: duração absoluta sem timeout por inatividade; sem limite de tentativas persistido, MFA, verificação de email ou recuperação de senha. Políticas de bloqueio, limpeza de sessões e integração de implantação HTTPS pertencem aos próximos incrementos. O fluxo atual é destinado ao ambiente local de demonstração.
+Limites atuais: duração absoluta sem timeout por inatividade; sem limite de tentativas de login persistido, MFA ou verificação de email. A recuperação de senha por email simulado revoga todas as sessões da conta ao definir a nova senha. Políticas de bloqueio, limpeza de sessões e integração de implantação HTTPS pertencem aos próximos incrementos. O fluxo atual é destinado ao ambiente local de demonstração.
 
 Referências: [OWASP Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) e [OWASP CSRF Prevention](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html).
