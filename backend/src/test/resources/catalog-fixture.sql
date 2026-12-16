@@ -65,6 +65,7 @@ CONSTRAINT stock_movements_order_fkey FOREIGN KEY (order_id) REFERENCES orders(i
 CONSTRAINT stock_movements_performed_by_fkey FOREIGN KEY (performed_by) REFERENCES users(id) ON DELETE RESTRICT,
 CONSTRAINT stock_movements_reason_check CHECK ((length(TRIM(BOTH FROM reason)) > 0)),
 CONSTRAINT stock_movements_nonzero_check CHECK (((stock_delta <> 0) OR (reserved_delta <> 0))),
+CONSTRAINT stock_movements_movement_type_check CHECK (((movement_type)::text = ANY ((ARRAY['INITIAL_STOCK'::character varying, 'RESTOCK'::character varying, 'RESERVATION'::character varying, 'RESERVATION_RELEASE'::character varying, 'SALE'::character varying, 'RETURN'::character varying, 'ADJUSTMENT'::character varying])::text[]))),
 CONSTRAINT stock_movements_type_check CHECK (((((movement_type)::text = ANY ((ARRAY['INITIAL_STOCK'::character varying, 'RESTOCK'::character varying, 'RETURN'::character varying])::text[])) AND (stock_delta > 0) AND (reserved_delta = 0)) OR (((movement_type)::text = 'RESERVATION'::text) AND (stock_delta = 0) AND (reserved_delta > 0)) OR (((movement_type)::text = 'RESERVATION_RELEASE'::text) AND (stock_delta = 0) AND (reserved_delta < 0)) OR (((movement_type)::text = 'SALE'::text) AND (stock_delta < 0) AND (reserved_delta = stock_delta)) OR (((movement_type)::text = 'ADJUSTMENT'::text) AND (stock_delta <> 0) AND (reserved_delta = 0)))));
 GRANT SELECT ON public.categories, public.products, public.product_variants, public.product_images, public.stock_movements TO ecommerce_app;
 GRANT SELECT (id, name, email) ON public.users TO ecommerce_app;
