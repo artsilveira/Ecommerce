@@ -38,6 +38,9 @@ Abrir backend/pom.xml como projeto Maven e sincronizar as dependências. Configu
 | DB_URL | URL JDBC, por exemplo jdbc:postgresql://localhost:5432/casa_das_molduras |
 | DB_USER | Papel de aplicação ecommerce_app |
 | DB_PASSWORD | Senha definida localmente para o papel de aplicação |
+| DB_POOL_SIZE | Opcional. Máximo de conexões abertas com o banco, de 1 a 50 (padrão 10) |
+
+As conexões ficam num pool HikariCP: são abertas uma vez e reaproveitadas. Quando todas estão em uso, a requisição espera até 10 segundos por uma livre em vez de abrir outra.
 
 Executar br.com.casadasmolduras.Application para iniciar o servidor em http://127.0.0.1:8080. APP_HOST e APP_PORT mudam o endereço e a porta; ao trocar a porta, APP_ORIGIN precisa acompanhar. GET /health retorna OK com o banco acessível e 503 DATABASE_UNAVAILABLE caso contrário. GET /api/categories consulta o PostgreSQL e exige as variáveis de conexão na execução de Application.
 

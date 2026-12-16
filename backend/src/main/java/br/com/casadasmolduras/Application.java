@@ -145,6 +145,7 @@ public class Application {
             maintenance.shutdownNow();
             server.stop(1);
             httpExecutor.shutdown();
+            DatabaseConnection.close();
         }));
         server.start();
 
