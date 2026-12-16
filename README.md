@@ -16,6 +16,7 @@ Ecommerce de molduras, quadros e espelhos com backend Java sem framework web, pe
 - GET /api/products/{id} com descrição, variações e imagens.
 - Cadastro administrativo de categorias, produtos, variações e imagens em /api/admin/catalog.
 - Vendas de balcão em /api/admin/counter-sales.
+- Página institucional, contatos configuráveis e FAQ em /api/store.
 
 O endpoint de saúde verifica a resposta do servidor HTTP. Frontend, autenticação, carrinho, checkout, pagamento simulado e operação administrativa de pedidos estão implementados. Gestão de estoque com consulta, histórico e ajustes auditados implementada e configurada na instância local; contrato em docs/INVENTORY.md.
 
@@ -184,6 +185,10 @@ ADMIN cadastra e edita categorias, produtos, variações e imagens. Produto nasc
 ## Vendas de balcão
 
 ADMIN registra vendas feitas na loja com busca por produto ou SKU, forma de pagamento e cliente opcional. A venda baixa o estoque uma única vez, respeita as reservas dos pedidos online e gera movimentos COUNTER_SALE. Ativação local: executar [docs/COUNTER-SALES-SETUP.sql](docs/COUNTER-SALES-SETUP.sql) no pgAdmin como proprietário e reiniciar Application. Contrato em [docs/COUNTER-SALES.md](docs/COUNTER-SALES.md).
+
+## Página institucional, contatos e FAQ
+
+As páginas Sobre a loja e Perguntas frequentes e o rodapé usam os dados de backend/src/main/resources/store.properties, que podem ser substituídos por variáveis de ambiente. Contato sem link configurado aparece só como texto. Não há alteração no banco; após editar o arquivo, reiniciar Application. Contrato em [docs/STORE-INFO.md](docs/STORE-INFO.md).
 
 ## Atendimento, cancelamento e reembolso
 

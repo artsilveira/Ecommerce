@@ -122,3 +122,12 @@ fieldset:disabled { opacity: .65; }
 
 .proposal-component { display: grid; grid-template-columns: minmax(0,1fr) minmax(7rem,.4fr) auto; align-items: end; gap: 1rem; }
 @media (max-width: 639px) { .proposal-component { grid-template-columns: minmax(0,1fr); padding-bottom: 1rem; border-bottom: 1px solid #ded2bf; } }
+.faq-list { border-top: 1px solid #ded2bf; }
+.faq-list details { border-bottom: 1px solid #ded2bf; }
+.faq-list summary { cursor: pointer; padding: 20px 0; font-family: Georgia, 'Times New Roman', serif; font-size: 19px; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+.faq-list summary::-webkit-details-marker { display: none; }
+.faq-list summary::after { content: '+'; color: #765521; }
+.faq-list details[open] summary::after { content: '−'; }
+.faq-list details p { padding: 0 0 20px; line-height: 1.6; color: #4b4336; max-width: 70ch; }
+.inline-link { text-decoration: underline; text-underline-offset: 4px; overflow-wrap: anywhere; }
+.inline-link:hover { color: #765521; }

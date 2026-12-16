@@ -11,6 +11,8 @@ import br.com.casadasmolduras.config.ProposalSettings;
 import br.com.casadasmolduras.handler.QuoteHandler;
 import br.com.casadasmolduras.repository.QuoteRepository;
 import br.com.casadasmolduras.handler.CatalogAdminHandler;
+import br.com.casadasmolduras.handler.StoreHandler;
+import br.com.casadasmolduras.config.StoreSettings;
 import br.com.casadasmolduras.handler.CounterSaleHandler;
 import br.com.casadasmolduras.repository.CounterSaleRepository;
 import br.com.casadasmolduras.repository.CatalogAdminRepository;
@@ -59,6 +61,7 @@ public class Application {
         server.createContext("/health", Application::handleHealth);
         server.createContext("/api/categories", new CategoryHandler(new CategoryRepository()));
         server.createContext("/api/products", new ProductHandler(new ProductRepository()));
+        server.createContext("/api/store", new StoreHandler(StoreSettings.load()));
 
         server.createContext("/api/auth/register", new RegisterHandler(
             new RegistrationService(new UserRepository(), new PasswordHasher())

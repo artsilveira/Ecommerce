@@ -1,0 +1,57 @@
+package br.com.casadasmolduras.config;
+
+import br.com.casadasmolduras.model.Texts;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.function.Function;
+
+public record StoreSettings(String name, String tagline, String description, String email, String address, String phone, String phoneUrl,
+                            String whatsappUrl, String instagramUrl, String mapUrl, String hours, List<Faq> faq) {
+    public static final int MAX_FAQ = 30;
+    public record Faq(String question, String answer) {
+        public Faq { question = Texts.line(question, 200); answer = Texts.line(answer, 1000); }
+    }
+    public StoreSettings {
+        name = Texts.line(name, 100); tagline = optional(tagline, 150); description = optional(description, 1000);
+        address = optional(address, 300); phone = optional(phone, 40); hours = optional(hours, 300);
+        email = optional(email, 254);
+        if (email != null && !email.matches("[^\\s@<>\"]+@[^\\s@<>\"]+\\.[^\\s@<>\"]+")) throw new IllegalArgumentException("Email da loja inválido.");
+        phoneUrl = optional(phoneUrl, 40);
+        if (phoneUrl != null && !phoneUrl.matches("tel:\\+?[0-9]{8,15}")) throw new IllegalArgumentException("Telefone da loja inválido.");
+        whatsappUrl = url(whatsappUrl, "https://wa.me/"); instagramUrl = url(instagramUrl, "https://www.instagram.com/"); mapUrl = url(mapUrl, "https://");
+        if (faq == null || faq.size() > MAX_FAQ) throw new IllegalArgumentException("FAQ inválido.");
+        faq = List.copyOf(faq);
+    }
+
+    public static StoreSettings load() { return load(System::getenv); }
+    static StoreSettings load(Function<String, String> environment) {
+        Properties properties = new Properties();
+        try (InputStream stream = StoreSettings.class.getResourceAsStream("/store.properties")) {
+            if (stream == null) throw new IllegalStateException("Arquivo store.properties não encontrado.");
+            properties.load(new InputStreamReader(stream, StandardCharsets.UTF_8));
+        } catch (IOException exception) { throw new UncheckedIOException(exception); }
+        Function<String, String> value = key -> {
+            String override = environment.apply(key.toUpperCase(Locale.ROOT).replace('.', '_'));
+            return override != null ? override : properties.getProperty(key);
+        };
+        List<Faq> faq = new ArrayList<>();
+        for (int index = 1; index <= MAX_FAQ; index++) {
+            String question = value.apply("faq." + index + ".question"), answer = value.apply("faq." + index + ".answer");
+            if (question == null && answer == null) break;
+            faq.add(new Faq(question, answer));
+        }
+        return new StoreSettings(value.apply("store.name"), value.apply("store.tagline"), value.apply("store.description"), value.apply("store.email"),
+            value.apply("store.address"), value.apply("store.phone"), value.apply("store.phone_url"), value.apply("store.whatsapp_url"),
+            value.apply("store.instagram_url"), value.apply("store.map_url"), value.apply("store.hours"), faq);
+    }
+    private static String optional(String value, int max) { return value == null || value.isBlank() || value.strip().equals("null") ? null : Texts.line(value, max); }
+    private static String url(String value, String prefix) {
+        String text = optional(value, 500);
+        if (text != null && (!text.startsWith(prefix) || !text.matches("https://[^\\s\"'<>\\\\]+"))) throw new IllegalArgumentException("Endereço inválido: " + prefix);
+        return text;
+    }
+}
