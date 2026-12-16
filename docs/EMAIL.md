@@ -48,7 +48,7 @@ Limite do Gmail: cerca de 500 mensagens por dia. Para revogar o acesso, apagar a
 
 ## Implementação
 
-Interface Mailer com OutboxMailer e SmtpMailer (Jakarta Mail, implementação Eclipse Angus 2.0.3). Mensagem em texto simples UTF-8 com assunto codificado. Configuração em MailSettings.
+Interface Mailer com OutboxMailer e SmtpMailer (Jakarta Mail, implementação Eclipse Angus 2.0.5). Mensagem em texto simples UTF-8 com assunto codificado. Configuração em MailSettings.
 
 ## Validação
 
