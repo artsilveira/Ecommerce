@@ -40,24 +40,14 @@ public class ProductHandler implements HttpHandler {
             boolean detailRequest = path.matches("/api/products/[^/]+");
 
             if (!listRequest && !detailRequest) {
-                JsonResponse.send(
-                        exchange,
-                        404,
-                        Map.of(
-                                "error", "NOT_FOUND",
-                                "message", "Recurso não encontrado."));
+                JsonResponse.error(exchange, 404, "NOT_FOUND", "Recurso não encontrado.");
                 return;
             }
 
             if (!exchange.getRequestMethod().equals("GET")) {
                 exchange.getResponseHeaders().set("Allow", "GET");
 
-                JsonResponse.send(
-                        exchange,
-                        405,
-                        Map.of(
-                                "error", "METHOD_NOT_ALLOWED",
-                                "message", "Método não permitido."));
+                JsonResponse.error(exchange, 405, "METHOD_NOT_ALLOWED", "Método não permitido.");
                 return;
             }
 
@@ -70,12 +60,7 @@ public class ProductHandler implements HttpHandler {
             } catch (SQLException | IllegalStateException exception) {
                 LOGGER.log(Level.SEVERE, "Falha ao consultar produtos.", exception);
 
-                JsonResponse.send(
-                        exchange,
-                        500,
-                        Map.of(
-                                "error", "INTERNAL_SERVER_ERROR",
-                                "message", "Não foi possível consultar os produtos."));
+                JsonResponse.error(exchange, 500, "INTERNAL_SERVER_ERROR", "Não foi possível consultar os produtos.");
             }
         }
     }
@@ -141,13 +126,11 @@ public class ProductHandler implements HttpHandler {
         try {
             query = parseListQuery(exchange.getRequestURI().getRawQuery());
         } catch (IllegalArgumentException exception) {
-            JsonResponse.send(
+            JsonResponse.error(
                     exchange,
                     400,
-                    Map.of(
-                            "error", "INVALID_QUERY",
-                            "message",
-                                    "Parâmetros inválidos. Use page, category, q, sort, minPrice, maxPrice, widthCm, heightCm e finish nos formatos documentados, sem repetir parâmetros."));
+                    "INVALID_QUERY",
+                    "Parâmetros inválidos. Use page, category, q, sort, minPrice, maxPrice, widthCm, heightCm e finish nos formatos documentados, sem repetir parâmetros.");
             return;
         }
 
@@ -160,12 +143,7 @@ public class ProductHandler implements HttpHandler {
         String rawQuery = exchange.getRequestURI().getRawQuery();
 
         if (rawQuery != null && !rawQuery.isEmpty()) {
-            JsonResponse.send(
-                    exchange,
-                    400,
-                    Map.of(
-                            "error", "INVALID_QUERY",
-                            "message", "A consulta de detalhes não aceita parâmetros."));
+            JsonResponse.error(exchange, 400, "INVALID_QUERY", "A consulta de detalhes não aceita parâmetros.");
             return;
         }
 
@@ -183,24 +161,15 @@ public class ProductHandler implements HttpHandler {
                 throw new NumberFormatException();
             }
         } catch (NumberFormatException exception) {
-            JsonResponse.send(
-                    exchange,
-                    400,
-                    Map.of(
-                            "error", "INVALID_PRODUCT_ID",
-                            "message", "O identificador deve ser um inteiro positivo válido."));
+            JsonResponse.error(
+                    exchange, 400, "INVALID_PRODUCT_ID", "O identificador deve ser um inteiro positivo válido.");
             return;
         }
 
         Optional<ProductDetail> product = repository.findActiveById(productId);
 
         if (product.isEmpty()) {
-            JsonResponse.send(
-                    exchange,
-                    404,
-                    Map.of(
-                            "error", "PRODUCT_NOT_FOUND",
-                            "message", "Produto não encontrado."));
+            JsonResponse.error(exchange, 404, "PRODUCT_NOT_FOUND", "Produto não encontrado.");
             return;
         }
 
