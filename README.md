@@ -101,6 +101,8 @@ Execução pelo Maven: no diretório backend, executar mvn test ou usar a janela
 
 Teste de integração PostgreSQL: ProductRepositoryIntegrationTest executa apenas consultas SELECT no catálogo existente. Configurar DB_URL, DB_USER e DB_PASSWORD na execução do teste e manter dados estáveis durante a execução. A verificação compara filtros combinados, preço mínimo e disponibilidade com os detalhes das variações e confere ordenação por preço/desempate por ID. Sem credenciais ou catálogo ativo, a execução é marcada como abortada por pré-condição, sem falha. O teste não cria estrutura, não carrega dados e não modifica estoque.
 
+Resultado da conferência dos critérios de aceite do PRD em [docs/VALIDACAO.md](docs/VALIDACAO.md).
+
 ## Cadastro de clientes
 
 POST /api/auth/register recebe application/json em UTF-8, com exatamente name, email e password como strings. Campos desconhecidos (incluindo role), repetidos, ausentes, nulos ou de tipos diferentes são rejeitados. Limite do corpo: 16 KiB. JSON é validado em modo estrito, com rejeição de conteúdo adicional e UTF-8 malformado.
