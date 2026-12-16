@@ -1,7 +1,13 @@
 package br.com.casadasmolduras.handler;
 
 import br.com.casadasmolduras.exception.*;
+import br.com.casadasmolduras.http.ApiHandler;
+import br.com.casadasmolduras.http.Idempotency;
 import br.com.casadasmolduras.http.JsonResponse;
+import br.com.casadasmolduras.http.Methods;
+import br.com.casadasmolduras.http.PathIds;
+import br.com.casadasmolduras.http.QueryParams;
+import br.com.casadasmolduras.http.RequestBody;
 import br.com.casadasmolduras.http.SessionGuard;
 import br.com.casadasmolduras.model.AdminCatalog.Filter;
 import br.com.casadasmolduras.model.CatalogForms.*;
@@ -10,21 +16,13 @@ import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpHandler;
 import java.io.IOException;
 import java.io.StringReader;
 import java.math.BigDecimal;
-import java.net.URLDecoder;
-import java.nio.ByteBuffer;
-import java.nio.charset.CodingErrorAction;
-import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.*;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 
-public class CatalogAdminHandler implements HttpHandler {
-    private static final Logger LOGGER = Logger.getLogger(CatalogAdminHandler.class.getName());
+public class CatalogAdminHandler extends ApiHandler {
     private static final String BASE = "/api/admin/catalog";
     private static final Set<String> NUMBERS = Set.of("categoryId", "widthCm", "heightCm", "price", "initialStock");
     private static final Set<String> FLAGS = Set.of("active", "featured");
@@ -32,55 +30,24 @@ public class CatalogAdminHandler implements HttpHandler {
     private final SessionGuard guard;
 
     public CatalogAdminHandler(CatalogAdminRepository catalog, SessionGuard guard) {
+        super("na gestão do catálogo", "Não foi possível consultar ou atualizar o catálogo. Tente novamente.");
         this.catalog = catalog;
         this.guard = guard;
     }
 
     @Override
-    public void handle(HttpExchange exchange) throws IOException {
-        try (exchange) {
-            exchange.getResponseHeaders().set("Cache-Control", "no-store");
-            try {
-                dispatch(exchange);
-            } catch (AuthenticationException exception) {
-                error(exchange, 401, "UNAUTHORIZED", "Entre na sua conta para continuar.");
-            } catch (ForbiddenRequestException exception) {
-                error(exchange, 403, "FORBIDDEN", "Origem ou token CSRF inválido. Atualize sua sessão.");
-            } catch (ApiException exception) {
-                error(exchange, exception.status(), exception.code(), exception.getMessage());
-            } catch (SQLException exception) {
-                LOGGER.log(Level.SEVERE, "Falha na gestão do catálogo. SQLState: {0}", exception.getSQLState());
-                error(
-                        exchange,
-                        500,
-                        "INTERNAL_SERVER_ERROR",
-                        "Não foi possível consultar ou atualizar o catálogo. Tente novamente.");
-            } catch (RuntimeException exception) {
-                LOGGER.log(
-                        Level.SEVERE,
-                        "Falha interna na gestão do catálogo. Tipo: {0}",
-                        exception.getClass().getSimpleName());
-                error(
-                        exchange,
-                        500,
-                        "INTERNAL_SERVER_ERROR",
-                        "Não foi possível consultar ou atualizar o catálogo. Tente novamente.");
-            }
-        }
-    }
-
-    private void dispatch(HttpExchange exchange) throws SQLException, IOException {
+    protected void dispatch(HttpExchange exchange) throws IOException, SQLException {
         String path = exchange.getRequestURI().getPath(),
                 query = exchange.getRequestURI().getRawQuery(),
                 method = exchange.getRequestMethod();
-        if (!path.startsWith(BASE + "/")) throw notFound();
+        if (!path.startsWith(BASE + "/")) throw ApiException.notFound();
         String[] parts = path.substring(BASE.length() + 1).split("/", -1);
         long actor = guard.requireAdmin(exchange, !method.equals("GET")).id();
         if (!parts[0].equals("products") || parts.length != 1) noQuery(query);
         switch (parts[0]) {
             case "categories" -> {
                 if (parts.length == 1) {
-                    allow(exchange, "GET, POST", "GET", "POST");
+                    Methods.require(exchange, "GET", "POST");
                     if (method.equals("GET")) JsonResponse.send(exchange, 200, Map.of("items", catalog.categories()));
                     else {
                         var created = catalog.createCategory(category(exchange));
@@ -88,14 +55,14 @@ public class CatalogAdminHandler implements HttpHandler {
                         JsonResponse.send(exchange, 201, created);
                     }
                 } else if (parts.length == 2) {
-                    long id = id(parts[1], "INVALID_CATEGORY_ID");
-                    allow(exchange, "PUT", "PUT");
+                    long id = PathIds.parse(parts[1], "INVALID_CATEGORY_ID", "Identificador inválido.");
+                    Methods.require(exchange, "PUT");
                     JsonResponse.send(exchange, 200, catalog.updateCategory(id, category(exchange)));
-                } else throw notFound();
+                } else throw ApiException.notFound();
             }
             case "products" -> {
                 if (parts.length == 1) {
-                    allow(exchange, "GET, POST", "GET", "POST");
+                    Methods.require(exchange, "GET", "POST");
                     if (method.equals("GET")) JsonResponse.send(exchange, 200, catalog.products(filter(query)));
                     else {
                         noQuery(query);
@@ -105,9 +72,9 @@ public class CatalogAdminHandler implements HttpHandler {
                     }
                     return;
                 }
-                long id = id(parts[1], "INVALID_PRODUCT_ID");
+                long id = PathIds.parse(parts[1], "INVALID_PRODUCT_ID", "Identificador inválido.");
                 if (parts.length == 2) {
-                    allow(exchange, "GET, PUT", "GET", "PUT");
+                    Methods.require(exchange, "GET", "PUT");
                     JsonResponse.send(
                             exchange,
                             200,
@@ -115,34 +82,35 @@ public class CatalogAdminHandler implements HttpHandler {
                                     ? catalog.product(id)
                                     : catalog.updateProduct(id, product(exchange, true)));
                 } else if (parts.length == 3 && parts[2].equals("variants")) {
-                    allow(exchange, "POST", "POST");
-                    UUID key = key(exchange);
+                    Methods.require(exchange, "POST");
+                    UUID key = Idempotency.key(exchange);
                     var result = catalog.createVariant(actor, id, key, newVariant(exchange));
                     JsonResponse.send(exchange, result.replayed() ? 200 : 201, result);
                 } else if (parts.length == 3 && parts[2].equals("images")) {
-                    allow(exchange, "POST", "POST");
+                    Methods.require(exchange, "POST");
                     JsonResponse.send(exchange, 201, catalog.addImage(id, image(exchange)));
-                } else throw notFound();
+                } else throw ApiException.notFound();
             }
             case "variants" -> {
-                if (parts.length != 2) throw notFound();
-                long id = id(parts[1], "INVALID_VARIANT_ID");
-                allow(exchange, "PUT", "PUT");
+                if (parts.length != 2) throw ApiException.notFound();
+                long id = PathIds.parse(parts[1], "INVALID_VARIANT_ID", "Identificador inválido.");
+                Methods.require(exchange, "PUT");
                 JsonResponse.send(exchange, 200, catalog.updateVariant(id, variant(exchange)));
             }
             case "images" -> {
-                long id = parts.length >= 2 ? id(parts[1], "INVALID_IMAGE_ID") : 0;
+                long id =
+                        parts.length >= 2 ? PathIds.parse(parts[1], "INVALID_IMAGE_ID", "Identificador inválido.") : 0;
                 if (parts.length == 2) {
-                    allow(exchange, "DELETE", "DELETE");
-                    noBody(exchange);
+                    Methods.require(exchange, "DELETE");
+                    RequestBody.requireEmpty(exchange, "Esta operação não aceita corpo.");
                     JsonResponse.send(exchange, 200, catalog.deleteImage(id));
                 } else if (parts.length == 3 && (parts[2].equals("move-up") || parts[2].equals("move-down"))) {
-                    allow(exchange, "POST", "POST");
-                    noBody(exchange);
+                    Methods.require(exchange, "POST");
+                    RequestBody.requireEmpty(exchange, "Esta operação não aceita corpo.");
                     JsonResponse.send(exchange, 200, catalog.moveImage(id, parts[2].equals("move-up")));
-                } else throw notFound();
+                } else throw ApiException.notFound();
             }
-            default -> throw notFound();
+            default -> throw ApiException.notFound();
         }
     }
 
@@ -260,19 +228,9 @@ public class CatalogAdminHandler implements HttpHandler {
 
     private static Map<String, Object> fields(HttpExchange exchange, Set<String> names, String code, String message)
             throws IOException {
-        String type = exchange.getRequestHeaders().getFirst("Content-Type");
-        if (type == null || !type.split(";", 2)[0].strip().equalsIgnoreCase("application/json"))
-            throw new ApiException(415, "UNSUPPORTED_MEDIA_TYPE", "Envie application/json em UTF-8.");
-        byte[] bytes = exchange.getRequestBody().readNBytes(32769);
-        if (bytes.length > 32768) throw new ApiException(413, "PAYLOAD_TOO_LARGE", "Corpo excede 32 KiB.");
         Map<String, Object> fields = new HashMap<>();
         try {
-            String json = StandardCharsets.UTF_8
-                    .newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(bytes))
-                    .toString();
+            String json = RequestBody.json(exchange, 32 * 1024);
             try (JsonReader reader = new JsonReader(new StringReader(json))) {
                 reader.setStrictness(Strictness.STRICT);
                 reader.beginObject();
@@ -296,35 +254,16 @@ public class CatalogAdminHandler implements HttpHandler {
         return fields;
     }
 
-    private static void noBody(HttpExchange exchange) throws IOException {
-        if (exchange.getRequestBody().readNBytes(1).length != 0)
-            throw new ApiException(400, "INVALID_REQUEST", "Esta operação não aceita corpo.");
-    }
-
     private static Filter filter(String query) {
-        Map<String, String> values = new HashMap<>();
         try {
-            if (query != null && !query.isEmpty())
-                for (String part : query.split("&", -1)) {
-                    String[] pair = part.split("=", -1);
-                    if (pair.length != 2) throw new IllegalArgumentException();
-                    String name = URLDecoder.decode(pair[0], StandardCharsets.UTF_8),
-                            value = URLDecoder.decode(pair[1], StandardCharsets.UTF_8);
-                    if (!Set.of("page", "q", "categoryId", "status").contains(name)
-                            || value.isEmpty()
-                            || values.put(name, value) != null) throw new IllegalArgumentException();
-                }
-            String page = values.getOrDefault("page", "1"),
-                    category = values.get("categoryId"),
-                    status = values.get("status"),
-                    q = values.get("q");
-            if (!page.matches("[1-9][0-9]{0,9}") || Long.parseLong(page) > Integer.MAX_VALUE)
-                throw new IllegalArgumentException();
+            Map<String, String> values = QueryParams.parse(query, Set.of("page", "q", "categoryId", "status"));
+            int page = QueryParams.page(values);
+            String category = values.get("categoryId"), status = values.get("status"), q = values.get("q");
             if (category != null && !category.matches("[1-9][0-9]{0,17}")) throw new IllegalArgumentException();
             if (status != null && !Set.of("ACTIVE", "INACTIVE").contains(status)) throw new IllegalArgumentException();
             if (q != null && ((q = q.strip()).isEmpty() || q.length() > 160)) throw new IllegalArgumentException();
             return new Filter(
-                    Integer.parseInt(page),
+                    page,
                     q,
                     category == null ? null : Long.valueOf(category),
                     status == null ? null : status.equals("ACTIVE"));
@@ -333,27 +272,6 @@ public class CatalogAdminHandler implements HttpHandler {
                     400,
                     "INVALID_CATALOG_QUERY",
                     "Informe página positiva, busca de até 160 caracteres, categoria válida e situação ACTIVE ou INACTIVE, sem parâmetros repetidos.");
-        }
-    }
-
-    private static long id(String value, String code) {
-        if (!value.matches("[1-9][0-9]{0,17}")) throw new ApiException(400, code, "Identificador inválido.");
-        return Long.parseLong(value);
-    }
-
-    private static UUID key(HttpExchange exchange) {
-        List<String> keys = exchange.getRequestHeaders().getOrDefault("Idempotency-Key", List.of());
-        if (keys.size() != 1
-                || !keys.getFirst()
-                        .matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))
-            throw new ApiException(400, "INVALID_IDEMPOTENCY_KEY", "Informe uma chave UUID em Idempotency-Key.");
-        return UUID.fromString(keys.getFirst());
-    }
-
-    private static void allow(HttpExchange exchange, String header, String... methods) {
-        if (!Arrays.asList(methods).contains(exchange.getRequestMethod())) {
-            exchange.getResponseHeaders().set("Allow", header);
-            throw new ApiException(405, "METHOD_NOT_ALLOWED", "Método não permitido.");
         }
     }
 
@@ -368,13 +286,5 @@ public class CatalogAdminHandler implements HttpHandler {
 
     private static ApiException invalid(String code, String message) {
         return new ApiException(400, code, message);
-    }
-
-    private static ApiException notFound() {
-        return new ApiException(404, "NOT_FOUND", "Recurso não encontrado.");
-    }
-
-    private static void error(HttpExchange exchange, int status, String code, String message) throws IOException {
-        JsonResponse.send(exchange, status, Map.of("error", code, "message", message));
     }
 }

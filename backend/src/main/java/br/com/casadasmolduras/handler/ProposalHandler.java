@@ -2,6 +2,12 @@ package br.com.casadasmolduras.handler;
 
 import br.com.casadasmolduras.exception.*;
 import br.com.casadasmolduras.http.*;
+import br.com.casadasmolduras.http.ApiHandler;
+import br.com.casadasmolduras.http.JsonResponse;
+import br.com.casadasmolduras.http.Methods;
+import br.com.casadasmolduras.http.PathIds;
+import br.com.casadasmolduras.http.QueryParams;
+import br.com.casadasmolduras.http.RequestBody;
 import br.com.casadasmolduras.model.*;
 import br.com.casadasmolduras.repository.ProposalRepository;
 import com.google.gson.Strictness;
@@ -9,21 +15,19 @@ import com.google.gson.stream.*;
 import com.sun.net.httpserver.*;
 import java.io.*;
 import java.math.BigDecimal;
-import java.net.URLDecoder;
-import java.nio.ByteBuffer;
 import java.nio.charset.*;
 import java.sql.SQLException;
 import java.util.*;
 import java.util.logging.*;
 
-public class ProposalHandler implements HttpHandler {
-    private static final Logger LOGGER = Logger.getLogger(ProposalHandler.class.getName());
+public class ProposalHandler extends ApiHandler {
     private final ProposalRepository proposals;
     private final SessionGuard guard;
     private final boolean admin;
     private final String root;
 
     public ProposalHandler(ProposalRepository proposals, SessionGuard guard, boolean admin) {
+        super("em proposta", "Não foi possível consultar ou publicar a proposta. Tente novamente.");
         this.proposals = proposals;
         this.guard = guard;
         this.admin = admin;
@@ -31,39 +35,7 @@ public class ProposalHandler implements HttpHandler {
     }
 
     @Override
-    public void handle(HttpExchange exchange) throws IOException {
-        try (exchange) {
-            exchange.getResponseHeaders().set("Cache-Control", "no-store");
-            try {
-                dispatch(exchange);
-            } catch (AuthenticationException e) {
-                error(exchange, 401, "UNAUTHORIZED", "Entre na sua conta para continuar.");
-            } catch (ForbiddenRequestException e) {
-                error(exchange, 403, "FORBIDDEN", "Origem ou token CSRF inválido. Atualize sua sessão.");
-            } catch (ApiException e) {
-                error(exchange, e.status(), e.code(), e.getMessage());
-            } catch (SQLException e) {
-                LOGGER.log(Level.SEVERE, "Falha em proposta. SQLState: {0}", e.getSQLState());
-                error(
-                        exchange,
-                        500,
-                        "INTERNAL_SERVER_ERROR",
-                        "Não foi possível consultar ou publicar a proposta. Tente novamente.");
-            } catch (RuntimeException e) {
-                LOGGER.log(
-                        Level.SEVERE,
-                        "Falha interna em proposta. Tipo: {0}",
-                        e.getClass().getSimpleName());
-                error(
-                        exchange,
-                        500,
-                        "INTERNAL_SERVER_ERROR",
-                        "Não foi possível consultar ou publicar a proposta. Tente novamente.");
-            }
-        }
-    }
-
-    private void dispatch(HttpExchange exchange) throws SQLException, IOException {
+    protected void dispatch(HttpExchange exchange) throws IOException, SQLException {
         long actor = (admin
                         ? guard.requireAdmin(
                                 exchange, exchange.getRequestMethod().equals("POST"))
@@ -71,16 +43,10 @@ public class ProposalHandler implements HttpHandler {
                                 exchange, exchange.getRequestMethod().equals("POST")))
                 .id();
         String path = exchange.getRequestURI().getPath();
-        if (!path.startsWith(root)) throw notFound();
+        if (!path.startsWith(root)) throw ApiException.notFound();
         String[] parts = path.substring(root.length()).split("/", -1);
-        if (parts.length != 2 || !parts[1].equals("proposals")) throw notFound();
-        long id;
-        try {
-            if (!parts[0].matches("[1-9][0-9]*")) throw new NumberFormatException();
-            id = Long.parseLong(parts[0]);
-        } catch (NumberFormatException e) {
-            throw new ApiException(400, "INVALID_QUOTE_ID", "Identificador de orçamento inválido.");
-        }
+        if (parts.length != 2 || !parts[1].equals("proposals")) throw ApiException.notFound();
+        long id = PathIds.parse(parts[0], "INVALID_QUOTE_ID", "Identificador de orçamento inválido.");
         if (exchange.getRequestMethod().equals("GET")) {
             JsonResponse.send(
                     exchange,
@@ -93,45 +59,27 @@ public class ProposalHandler implements HttpHandler {
             return;
         }
         if (admin && exchange.getRequestMethod().equals("POST")) {
-            if (exchange.getRequestURI().getRawQuery() != null
-                    && !exchange.getRequestURI().getRawQuery().isEmpty())
+            if (QueryParams.present(exchange))
                 throw new ApiException(400, "INVALID_PROPOSAL_QUERY", "Publicação não aceita parâmetros na URL.");
             var result = proposals.publish(actor, id, parse(exchange));
             JsonResponse.send(exchange, result.replayed() ? 200 : 201, result);
             return;
         }
-        exchange.getResponseHeaders().set("Allow", admin ? "GET, POST" : "GET");
-        throw new ApiException(405, "METHOD_NOT_ALLOWED", "Método não permitido.");
+        if (admin) Methods.require(exchange, "GET", "POST");
+        else Methods.require(exchange, "GET");
     }
 
     private static int page(String query) {
         try {
-            if (query == null || query.isEmpty()) return 1;
-            String[] pair = query.split("=", -1);
-            if (pair.length != 2
-                    || !URLDecoder.decode(pair[0], StandardCharsets.UTF_8).equals("page"))
-                throw new IllegalArgumentException();
-            String value = URLDecoder.decode(pair[1], StandardCharsets.UTF_8);
-            if (!value.matches("[1-9][0-9]*")) throw new IllegalArgumentException();
-            return Integer.parseInt(value);
+            return QueryParams.page(QueryParams.parse(query, Set.of("page")));
         } catch (IllegalArgumentException e) {
             throw new ApiException(400, "INVALID_PROPOSAL_QUERY", "Informe apenas page como inteiro positivo.");
         }
     }
 
     private static ProposalRequest parse(HttpExchange exchange) throws IOException {
-        String type = exchange.getRequestHeaders().getFirst("Content-Type");
-        if (type == null || !type.split(";", 2)[0].strip().equalsIgnoreCase("application/json"))
-            throw new ApiException(415, "UNSUPPORTED_MEDIA_TYPE", "Envie application/json em UTF-8.");
-        byte[] bytes = exchange.getRequestBody().readNBytes(32769);
-        if (bytes.length > 32768) throw new ApiException(413, "PAYLOAD_TOO_LARGE", "Corpo excede 32 KiB.");
         try {
-            String json = StandardCharsets.UTF_8
-                    .newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(bytes))
-                    .toString();
+            String json = RequestBody.json(exchange, 32 * 1024);
             Integer expected = null, days = null;
             String specifications = null;
             List<ProposalRequest.Component> components = null;
@@ -188,13 +136,5 @@ public class ProposalHandler implements HttpHandler {
         String value = reader.nextString();
         if (!value.matches("0|[1-9][0-9]*")) throw new IllegalArgumentException();
         return Integer.parseInt(value);
-    }
-
-    private static ApiException notFound() {
-        return new ApiException(404, "NOT_FOUND", "Recurso não encontrado.");
-    }
-
-    private static void error(HttpExchange exchange, int status, String code, String message) throws IOException {
-        JsonResponse.send(exchange, status, Map.of("error", code, "message", message));
     }
 }

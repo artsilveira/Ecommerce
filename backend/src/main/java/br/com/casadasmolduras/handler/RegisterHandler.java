@@ -42,29 +42,29 @@ public class RegisterHandler implements HttpHandler {
         try (exchange) {
             exchange.getResponseHeaders().set("Cache-Control", "no-store");
             if (!exchange.getRequestURI().getPath().equals("/api/auth/register")) {
-                error(exchange, 404, "NOT_FOUND", "Recurso não encontrado.");
+                JsonResponse.error(exchange, 404, "NOT_FOUND", "Recurso não encontrado.");
                 return;
             }
             if (!exchange.getRequestMethod().equals("POST")) {
                 exchange.getResponseHeaders().set("Allow", "POST");
-                error(exchange, 405, "METHOD_NOT_ALLOWED", "Método não permitido.");
+                JsonResponse.error(exchange, 405, "METHOD_NOT_ALLOWED", "Método não permitido.");
                 return;
             }
             String query = exchange.getRequestURI().getRawQuery();
             if (query != null && !query.isEmpty()) {
-                error(exchange, 400, "INVALID_QUERY", "Cadastro não aceita parâmetros na URL.");
+                JsonResponse.error(exchange, 400, "INVALID_QUERY", "Cadastro não aceita parâmetros na URL.");
                 return;
             }
             try {
                 throttle.registrationAttempt(exchange);
             } catch (TooManyAttemptsException exception) {
                 exchange.getResponseHeaders().set("Retry-After", Long.toString(exception.retryAfterSeconds()));
-                error(exchange, 429, "TOO_MANY_ATTEMPTS", exception.getMessage());
+                JsonResponse.error(exchange, 429, "TOO_MANY_ATTEMPTS", exception.getMessage());
                 return;
             }
             String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
             if (contentType == null || !contentType.split(";", 2)[0].strip().equalsIgnoreCase("application/json")) {
-                error(
+                JsonResponse.error(
                         exchange,
                         415,
                         "UNSUPPORTED_MEDIA_TYPE",
@@ -73,7 +73,7 @@ public class RegisterHandler implements HttpHandler {
             }
             byte[] body = exchange.getRequestBody().readNBytes(MAX_BODY_BYTES + 1);
             if (body.length > MAX_BODY_BYTES) {
-                error(exchange, 413, "PAYLOAD_TOO_LARGE", "Corpo da requisição excede 16 KiB.");
+                JsonResponse.error(exchange, 413, "PAYLOAD_TOO_LARGE", "Corpo da requisição excede 16 KiB.");
                 return;
             }
 
@@ -81,7 +81,7 @@ public class RegisterHandler implements HttpHandler {
             try {
                 request = parseRequest(body);
             } catch (IOException | IllegalArgumentException | IllegalStateException exception) {
-                error(
+                JsonResponse.error(
                         exchange,
                         400,
                         "INVALID_REGISTRATION",
@@ -93,22 +93,22 @@ public class RegisterHandler implements HttpHandler {
             try {
                 user = service.register(request);
             } catch (EmailAlreadyRegisteredException exception) {
-                error(exchange, 409, "EMAIL_ALREADY_REGISTERED", "Email já cadastrado.");
+                JsonResponse.error(exchange, 409, "EMAIL_ALREADY_REGISTERED", "Email já cadastrado.");
                 return;
             } catch (ServerBusyException exception) {
                 exchange.getResponseHeaders().set("Retry-After", "5");
-                error(exchange, 503, "SERVER_BUSY", exception.getMessage());
+                JsonResponse.error(exchange, 503, "SERVER_BUSY", exception.getMessage());
                 return;
             } catch (SQLException exception) {
                 LOGGER.log(Level.SEVERE, "Falha no cadastro de cliente. SQLState: {0}", exception.getSQLState());
-                error(exchange, 500, "INTERNAL_SERVER_ERROR", "Não foi possível concluir o cadastro.");
+                JsonResponse.error(exchange, 500, "INTERNAL_SERVER_ERROR", "Não foi possível concluir o cadastro.");
                 return;
             } catch (RuntimeException exception) {
                 LOGGER.log(
                         Level.SEVERE,
                         "Falha interna no cadastro de cliente. Tipo: {0}",
                         exception.getClass().getSimpleName());
-                error(exchange, 500, "INTERNAL_SERVER_ERROR", "Não foi possível concluir o cadastro.");
+                JsonResponse.error(exchange, 500, "INTERNAL_SERVER_ERROR", "Não foi possível concluir o cadastro.");
                 return;
             }
             JsonResponse.send(exchange, 201, user);
@@ -139,9 +139,5 @@ public class RegisterHandler implements HttpHandler {
             }
         }
         return new RegisterRequest(fields.get("name"), fields.get("email"), fields.get("password"));
-    }
-
-    private static void error(HttpExchange exchange, int status, String code, String message) throws IOException {
-        JsonResponse.send(exchange, status, Map.of("error", code, "message", message));
     }
 }
