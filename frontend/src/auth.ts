@@ -36,7 +36,7 @@ async function authRequest<T>(path: string, options: RequestInit = {}): Promise<
     const message =
       response.status === 401
         ? 'Email ou senha inválidos, ou sessão expirada.'
-        : (code === 'TOO_MANY_ATTEMPTS' || code === 'SERVER_BUSY') && body.message
+        : (code === 'TOO_MANY_ATTEMPTS' || code === 'SERVER_BUSY' || code === 'WEAK_PASSWORD') && body.message
           ? body.message
           : code === 'EMAIL_ALREADY_REGISTERED'
             ? 'Este email já está cadastrado. Entre na sua conta.'

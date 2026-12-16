@@ -102,6 +102,23 @@ test('email duplicado informa conflito sem autenticar', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Crie a sua conta' })).toBeVisible()
 })
 
+test('senha comum mostra a orientação do servidor', async ({ page }) => {
+  await page.route('**/api/auth/me', (route) => route.fulfill({ status: 401, json: {} }))
+  await page.route('**/api/auth/register', (route) =>
+    route.fulfill({
+      status: 400,
+      json: { error: 'WEAK_PASSWORD', message: 'Essa senha é comum ou fácil de adivinhar.' },
+    }),
+  )
+  await page.goto('/#register')
+  await page.getByLabel('Nome', { exact: true }).fill(user.name)
+  await page.getByLabel('Email', { exact: true }).fill(user.email)
+  await page.getByLabel('Senha', { exact: true }).fill(password)
+  await page.getByLabel('Confirmar senha', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Criar conta', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('senha é comum')
+})
+
 test('login inválido permite nova tentativa e senha pode ser exibida', async ({ page }) => {
   await page.route('**/api/auth/me', (route) => route.fulfill({ status: 401, json: {} }))
   await page.route('**/api/auth/login', (route) => route.fulfill({ status: 401, json: { error: 'UNAUTHORIZED' } }))

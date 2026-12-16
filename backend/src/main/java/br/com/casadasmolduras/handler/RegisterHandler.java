@@ -7,6 +7,7 @@ import br.com.casadasmolduras.http.JsonResponse;
 import br.com.casadasmolduras.model.RegisterRequest;
 import br.com.casadasmolduras.model.RegisteredUser;
 import br.com.casadasmolduras.security.AuthThrottle;
+import br.com.casadasmolduras.security.CommonPasswords;
 import br.com.casadasmolduras.service.RegistrationService;
 import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
@@ -86,6 +87,11 @@ public class RegisterHandler implements HttpHandler {
                         400,
                         "INVALID_REGISTRATION",
                         "Informe somente nome de até 150 caracteres, email válido e senha de 15 a 128 caracteres em um objeto JSON.");
+                return;
+            }
+
+            if (CommonPasswords.weak(request.password(), request.email(), request.name())) {
+                JsonResponse.error(exchange, 400, "WEAK_PASSWORD", CommonPasswords.MESSAGE);
                 return;
             }
 

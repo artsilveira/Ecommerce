@@ -9,6 +9,7 @@ import br.com.casadasmolduras.model.RegisterRequest;
 import br.com.casadasmolduras.model.RegisteredUser;
 import br.com.casadasmolduras.repository.PasswordResetRepository;
 import br.com.casadasmolduras.repository.UserRepository;
+import br.com.casadasmolduras.security.CommonPasswords;
 import br.com.casadasmolduras.security.PasswordHasher;
 import br.com.casadasmolduras.security.SessionTokens;
 import java.io.IOException;
@@ -67,6 +68,8 @@ public class PasswordResetService {
             throw new PasswordResetException(
                     "INVALID_PASSWORD", "A nova senha deve conter de 15 a 128 caracteres válidos.");
         }
+        if (CommonPasswords.weak(confirmation.password()))
+            throw new PasswordResetException("WEAK_PASSWORD", CommonPasswords.MESSAGE);
         String hash = hasher.hash(confirmation.password());
         if (!tokens.resetPassword(SessionTokens.hash(confirmation.token()), hash)) throw invalidToken();
     }

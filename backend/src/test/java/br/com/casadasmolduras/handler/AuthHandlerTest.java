@@ -435,7 +435,7 @@ class AuthHandlerTest {
         }
 
         @Override
-        public Optional<RegisteredUser> findActiveUser(String hash) {
+        public Optional<RegisteredUser> findActiveUser(String hash, Duration adminIdle, Duration customerIdle) {
             Entry entry = entries.get(hash);
             return entry != null && !entry.revoked() && entry.expiresAt().isAfter(clock.instant()) && users.active
                     ? Optional.of(USER)

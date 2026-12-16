@@ -15,6 +15,8 @@ import java.time.Duration;
 
 public class AuthenticationService {
     public static final Duration SESSION_DURATION = Duration.ofHours(8);
+    public static final Duration ADMIN_IDLE_LIMIT = Duration.ofMinutes(30);
+    public static final Duration CUSTOMER_IDLE_LIMIT = Duration.ofHours(2);
     private final UserRepository users;
     private final SessionRepository sessions;
     private final PasswordHasher hasher;
@@ -47,7 +49,8 @@ public class AuthenticationService {
 
     public RegisteredUser currentUser(String token) throws SQLException {
         if (!SessionTokens.isValid(token)) throw new AuthenticationException();
-        return sessions.findActiveUser(SessionTokens.hash(token)).orElseThrow(AuthenticationException::new);
+        return sessions.findActiveUser(SessionTokens.hash(token), ADMIN_IDLE_LIMIT, CUSTOMER_IDLE_LIMIT)
+                .orElseThrow(AuthenticationException::new);
     }
 
     public void logout(String token, String csrfToken) throws SQLException {
