@@ -10,6 +10,10 @@ public class ApiException extends RuntimeException {
         this.code = code;
     }
 
+    public static ApiException notFound() {
+        return new ApiException(404, "NOT_FOUND", "Recurso não encontrado.");
+    }
+
     public int status() {
         return status;
     }
