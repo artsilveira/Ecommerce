@@ -1,6 +1,8 @@
 package br.com.casadasmolduras;
 
 import br.com.casadasmolduras.handler.ProposalHandler;
+import br.com.casadasmolduras.handler.SupportRequestHandler;
+import br.com.casadasmolduras.repository.SupportRequestRepository;
 import br.com.casadasmolduras.handler.CustomOrderHandler;
 import br.com.casadasmolduras.repository.CustomOrderRepository;
 import br.com.casadasmolduras.repository.CustomOrderPaymentRepository;
@@ -98,6 +100,9 @@ public class Application {
             else if (path.matches("/api/admin/quotes/[^/]+/custom-order(?:/.*)?")) adminCustomOrders.handle(exchange);
             else adminQuotes.handle(exchange);
         });
+        var supportRequests = new SupportRequestRepository();
+        server.createContext("/api/support-requests", new SupportRequestHandler(supportRequests, new SessionGuard(authentication, authSettings), false));
+        server.createContext("/api/admin/support-requests", new SupportRequestHandler(supportRequests, new SessionGuard(authentication, authSettings), true));
         server.createContext("/api/custom-orders", customerCustomOrders);
         server.createContext("/api/admin/custom-orders", adminCustomOrders);
         var httpExecutor = Executors.newVirtualThreadPerTaskExecutor();

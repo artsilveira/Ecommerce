@@ -100,6 +100,16 @@ class AdminOrderHandlerTest {
         assertThrows(IllegalArgumentException.class,()->new OrderTransitionRequest("CONFIRMED","PREPARING","x".repeat(501)));
         assertThrows(IllegalArgumentException.class,()->new OrderTransitionRequest("CONFIRMED","PREPARING","Uma\nlinha"));
     }
+    @Test void cancellationRequiresKeyAndStrictBody()throws Exception{
+        var response=send(PATH+"/9/cancellation","POST","{\"expectedStatus\":\"CONFIRMED\",\"reason\":\" Cliente desistiu. \"}",true,"Idempotency-Key",UUID.randomUUID().toString());
+        assertEquals(201,response.statusCode());assertEquals("Cliente desistiu.",orders.cancellation.reason());assertEquals(9L,orders.orderId);
+        assertEquals(400,send(PATH+"/9/cancellation","POST","{\"expectedStatus\":\"CONFIRMED\",\"reason\":\"Motivo.\"}",true).statusCode());
+        for(String body:List.of("{\"expectedStatus\":\"CONFIRMED\"}","{\"expectedStatus\":\"PAID\",\"reason\":\"Motivo.\"}","{\"expectedStatus\":\"CONFIRMED\",\"reason\":\"Motivo.\",\"refund\":\"0\"}"))
+            assertEquals(400,send(PATH+"/9/cancellation","POST",body,true,"Idempotency-Key",UUID.randomUUID().toString()).statusCode(),body);
+        auth.role="CUSTOMER";
+        assertEquals(403,send(PATH+"/9/cancellation","POST","{\"expectedStatus\":\"CONFIRMED\",\"reason\":\"Motivo.\"}",true,"Idempotency-Key",UUID.randomUUID().toString()).statusCode());
+        assertEquals(1,orders.calls);
+    }
     static class Orders extends AdminOrderRepository{
         int calls;long actor,orderId;AdminOrderFilter filter;OrderTransitionRequest request;boolean replay,fail,conflict;
         Orders(){super(new OrderRepository(SETTINGS));}
@@ -107,6 +117,8 @@ class AdminOrderHandlerTest {
         @Override public AdminOrderPage list(AdminOrderFilter filter){calls++;this.filter=filter;return new AdminOrderPage(List.of(),filter.page(),20,false);}
         @Override public AdminOrderDetail find(long id){calls++;orderId=id;return detail();}
         @Override public Transition transition(long actor,long orderId,UUID key,OrderTransitionRequest request)throws SQLException{calls++;this.actor=actor;this.orderId=orderId;this.request=request;if(fail)throw new SQLException("SQL_SECRET","08006");if(conflict)throw new CheckoutException(409,"ORDER_STATUS_CHANGED","Pedido atualizado.");return new Transition(detail(),replay);}
+        OrderCancellationRequest cancellation;
+        @Override public Transition cancel(long actor,long orderId,UUID key,OrderCancellationRequest request){calls++;this.actor=actor;this.orderId=orderId;this.cancellation=request;return new Transition(detail(),false);}
         @Override public Transition findByKey(long actor,long orderId,UUID key){calls++;this.actor=actor;this.orderId=orderId;return new Transition(detail(),true);}
     }
 }

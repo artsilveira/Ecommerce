@@ -4,7 +4,7 @@
 
 Pix e cartão à vista exclusivamente simulados, com seleção explícita de aprovação ou recusa na interface. O adaptador SimulatedPaymentGateway não acessa bancos, adquirentes, APIs de cobrança, dados de cartão ou QR de pagamento. O valor é sempre o total integral registrado no pedido.
 
-Pagamento aprovado confirma o pedido, baixa estoque físico e libera a reserva na mesma transação. Pagamento recusado registra tentativa, mantém o pedido aguardando pagamento e preserva a reserva com o prazo original. Cancelamento de pedido confirmado não integra o cancelamento direto do cliente; reembolsos e intervenção administrativa pertencem a incrementos posteriores.
+Pagamento aprovado confirma o pedido, baixa estoque físico e libera a reserva na mesma transação. Pagamento recusado registra tentativa, mantém o pedido aguardando pagamento e preserva a reserva com o prazo original. Cancelamento de pedido confirmado não integra o cancelamento direto do cliente; o cancelamento pela loja com reembolso simulado e as solicitações de atendimento estão em [SUPPORT-REQUESTS.md](SUPPORT-REQUESTS.md).
 
 ## Preparação operacional
 

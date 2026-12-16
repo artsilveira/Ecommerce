@@ -12,6 +12,7 @@ public final class CustomOrderTransitions {
     public static List<String> allowed(String current, String method, BigDecimal balance) {
         if (!Set.of("PICKUP", "DELIVERY").contains(method == null ? "" : method) || balance == null) return List.of();
         return switch (current) {
+            case "AWAITING_DEPOSIT" -> List.of("CANCELLED");
             case "IN_PRODUCTION" -> List.of(balance.signum() > 0 ? "AWAITING_BALANCE" : ready(method));
             case "READY_FOR_PICKUP" -> method.equals("PICKUP") ? List.of("COMPLETED") : List.of();
             case "READY_FOR_DELIVERY" -> method.equals("DELIVERY") ? List.of("OUT_FOR_DELIVERY") : List.of();

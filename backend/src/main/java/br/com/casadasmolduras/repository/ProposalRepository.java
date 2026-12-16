@@ -127,7 +127,7 @@ public class ProposalRepository {
                     &&parsed.stream().map(ProposalRequest.Component::amount).reduce(java.math.BigDecimal.ZERO,java.math.BigDecimal::add).compareTo(result.getBigDecimal("production_price"))==0){
                 components=List.copyOf(parsed);legacy=null;
             }
-        }catch(RuntimeException ignored){ /* Preserve legacy textual cost breakdowns. */ }
+        }catch(RuntimeException ignored){ }
         return new QuoteProposal(result.getLong("id"),result.getInt("revision_number"),result.getLong("created_by"),
             result.getString("actor_name"),result.getString("specifications"),components,legacy,result.getBigDecimal("production_price"),
             result.getInt("production_days"),result.getBigDecimal("deposit_percentage"),

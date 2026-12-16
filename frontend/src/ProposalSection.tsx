@@ -34,7 +34,8 @@ function PublishForm({ auth, id, data, onPublished, onConflict }: { auth: Auth; 
       const publication = await orderRequest<Publication>(`/api/admin/quotes/${id}/proposals`, postOptions(session.csrfToken, request))
       clearProposal(session.user.id, id); setPending(null); onPublished(publication)
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Não foi possível publicar a proposta.')
+      const delegated = error instanceof OrderError && ['PROPOSAL_REVISION_CHANGED', 'QUOTE_CLOSED'].includes(error.code)
+      if (!delegated) setError(error instanceof Error ? error.message : 'Não foi possível publicar a proposta.')
       if (error instanceof OrderError) {
         if (error.status === 401 || error.status === 403) void auth.refresh()
         if (['INVALID_PROPOSAL', 'PROPOSAL_REVISION_CHANGED', 'QUOTE_CLOSED'].includes(error.code)) {

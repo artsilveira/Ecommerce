@@ -1,3 +1,4 @@
+import type { Refund } from './support'
 export type Fulfillment = 'PICKUP' | 'DELIVERY'
 export type Zone = 'CENTRAL' | 'NEIGHBORHOODS'
 export interface ApprovalRequest { revisionNumber: number; fulfillmentMethod: Fulfillment; recipientName: string; deliveryZone: Zone | null; deliveryAddress: string | null }
@@ -12,7 +13,7 @@ export interface CustomOrder {
   fulfillmentMethod: Fulfillment; recipientName: string; deliveryZone?: Zone; deliveryAddress?: string;
   productionPrice: number; productionDays: number; shippingFee: number; total: number; depositPercentage: number;
   depositAmount: number; balanceAmount: number; createdAt: string; productionStartedAt?: string; expectedReadyDate?: string;
-  customer?: { id: number; name: string; email: string }; history: CustomOrderHistory[]; payments: CustomOrderPayment[]; allowedTransitions?: string[]
+  customer?: { id: number; name: string; email: string }; history: CustomOrderHistory[]; payments: CustomOrderPayment[]; allowedTransitions?: string[]; refunds?: Refund[]
 }
 export interface CustomOrderPage { items: CustomOrder[]; page: number; pageSize: number; hasNext: boolean }
 export interface Approval { order: CustomOrder; replayed: boolean }

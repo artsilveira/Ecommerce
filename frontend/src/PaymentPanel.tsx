@@ -38,7 +38,7 @@ export default function PaymentPanel({ order, auth, disabled, onBusyChange, onOr
       if (error instanceof OrderError) {
         if (error.status === 401) void auth.refresh()
         else if (error.code === 'ORDER_EXPIRED' || error.code === 'ORDER_NOT_PAYABLE') {
-          try { onOrderChanged(await orderRequest<Order>(`/api/orders/${order.id}`)) } catch { /* Keep the original payment error visible. */ }
+          try { onOrderChanged(await orderRequest<Order>(`/api/orders/${order.id}`)) } catch { }
         }
       }
     } finally { submitting.current = false; setBusy(false); onBusyChange(false) }

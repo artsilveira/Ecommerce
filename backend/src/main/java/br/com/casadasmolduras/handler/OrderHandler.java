@@ -70,6 +70,13 @@ public class OrderHandler implements HttpHandler {
             JsonResponse.send(exchange, 200, orders.findByKey(userId, uuid(path.substring("/api/orders/by-key/".length())))); return;
         }
         String[] segments = path.split("/", -1);
+        if (segments.length == 5 && segments[4].equals("refunds") && segments[1].equals("api") && segments[2].equals("orders")) {
+            long id;
+            try { if (!segments[3].matches("[1-9][0-9]*")) throw new NumberFormatException(); id = Long.parseLong(segments[3]); }
+            catch (NumberFormatException exception) { throw new CheckoutException(400, "INVALID_ORDER_ID", "Identificador de pedido inválido."); }
+            method(exchange, "GET"); long userId = guard.requireUser(exchange, false).id();
+            JsonResponse.send(exchange, 200, orders.refunds(userId, id)); return;
+        }
         if ((segments.length == 4 || (segments.length == 5 && segments[4].equals("cancel"))) && segments[1].equals("api") && segments[2].equals("orders")) {
             long id;
             try { if (!segments[3].matches("[1-9][0-9]*")) throw new NumberFormatException(); id = Long.parseLong(segments[3]); }

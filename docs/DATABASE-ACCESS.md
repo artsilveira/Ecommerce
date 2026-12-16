@@ -83,3 +83,7 @@ Estrutura e privilégios em [CUSTOM-ORDERS-SETUP.sql](CUSTOM-ORDERS-SETUP.sql): 
 ## Pagamentos de encomendas
 
 Índices e privilégios em [CUSTOM-ORDER-PAYMENTS-SETUP.sql](CUSTOM-ORDER-PAYMENTS-SETUP.sql), sobre a tabela existente custom_order_payments: SELECT, INSERT apenas nas colunas de registro, USAGE na sequência e UPDATE somente em custom_orders.status e custom_orders.production_started_at. Execução manual como proprietário no Query Tool de casa_das_molduras, depois de CUSTOM-ORDERS-SETUP.sql e antes de reiniciar Application. Contrato em [CUSTOM-ORDER-PAYMENTS.md](CUSTOM-ORDER-PAYMENTS.md).
+
+## Atendimento e reembolsos
+
+Colunas, índices e privilégios em [SUPPORT-REQUESTS-SETUP.sql](SUPPORT-REQUESTS-SETUP.sql), sobre as tabelas existentes support_requests e refunds: SELECT, INSERT por coluna, UPDATE apenas nas colunas de análise e decisão e USAGE nas sequências. Sem UPDATE ou DELETE em refunds. Execução manual como proprietário no Query Tool de casa_das_molduras, antes de reiniciar Application. Contrato em [SUPPORT-REQUESTS.md](SUPPORT-REQUESTS.md).

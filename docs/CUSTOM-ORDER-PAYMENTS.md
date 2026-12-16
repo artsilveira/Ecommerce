@@ -4,13 +4,13 @@ Revisão: 15/12/2026. API, interface e testes concluídos. Ativação local: exe
 
 ## Escopo
 
-Cliente paga por simulação o sinal e o saldo da própria encomenda (PRD RF10 e RF11). A aprovação do sinal inicia a produção e fixa a data de início; a administração registra as etapas seguintes com motivo, até a conclusão. Não inclui cancelamento, reembolso nem cobrança real.
+Cliente paga por simulação o sinal e o saldo da própria encomenda (PRD RF10 e RF11). A aprovação do sinal inicia a produção e fixa a data de início; a administração registra as etapas seguintes com motivo, até a conclusão. Não inclui cobrança real. Cancelamento e reembolso estão em [SUPPORT-REQUESTS.md](SUPPORT-REQUESTS.md).
 
 Etapas:
 
 | Situação | Próxima etapa | Quem avança |
 | --- | --- | --- |
-| AWAITING_DEPOSIT | IN_PRODUCTION | Sinal aprovado |
+| AWAITING_DEPOSIT | IN_PRODUCTION, ou CANCELLED | Sinal aprovado, ou cancelamento pelo cliente ou pela administração |
 | IN_PRODUCTION | AWAITING_BALANCE, ou READY_FOR_PICKUP/READY_FOR_DELIVERY quando o saldo é zero | Administração |
 | AWAITING_BALANCE | READY_FOR_PICKUP ou READY_FOR_DELIVERY, conforme o recebimento | Saldo aprovado |
 | READY_FOR_PICKUP | COMPLETED | Administração |

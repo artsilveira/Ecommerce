@@ -165,6 +165,13 @@ class CustomOrderHandlerTest{
         assertEquals(List.of(),CustomOrderTransitions.allowed("AWAITING_BALANCE","PICKUP",new BigDecimal("10.00")));
         assertEquals(List.of(),CustomOrderTransitions.allowed("READY_FOR_PICKUP","DELIVERY",new BigDecimal("10.00")));
     }
+    @Test void customerCancelsWithCsrfAndNoBody()throws Exception{
+        assertEquals(200,send("/api/custom-orders/31/cancel","POST","",true).statusCode());assertEquals(7L,orders.user);
+        assertEquals(400,send("/api/custom-orders/31/cancel","POST","{}",true).statusCode());
+        assertEquals(405,send("/api/custom-orders/31/cancel","GET","",true).statusCode());
+        assertEquals(401,send("/api/custom-orders/31/cancel","POST","",false).statusCode());
+        assertEquals(1,orders.calls);
+    }
     static class Payments extends CustomOrderPaymentRepository{
         int calls;long user,order;UUID key;PaymentRequest request;boolean replay;
         Payments(){super(new br.com.casadasmolduras.payment.SimulatedPaymentGateway());}
@@ -176,7 +183,7 @@ class CustomOrderHandlerTest{
     static class Repository extends CustomOrderRepository{
         int calls,page;Long scope;long user,quote;String status,hash;UUID key;ApprovalRequest request;CustomOrderTransitionRequest transition;boolean replay,fail,conflict;
         Repository(){super(new CheckoutSettings(new BigDecimal("15.00"),new BigDecimal("25.00")));}
-        CustomOrder order(){return new CustomOrder(31,9,2,"AWAITING_DEPOSIT","FRAME","Spec","PICKUP","Bruno",null,null,new BigDecimal("73.20"),5,new BigDecimal("0.00"),new BigDecimal("73.20"),new BigDecimal("50.00"),new BigDecimal("36.60"),new BigDecimal("36.60"),"2026-12-15T12:00:00Z",null,null,null,List.of(),List.of(),null);}
+        CustomOrder order(){return new CustomOrder(31,9,2,"AWAITING_DEPOSIT","FRAME","Spec","PICKUP","Bruno",null,null,new BigDecimal("73.20"),5,new BigDecimal("0.00"),new BigDecimal("73.20"),new BigDecimal("50.00"),new BigDecimal("36.60"),new BigDecimal("36.60"),"2026-12-15T12:00:00Z",null,null,null,List.of(),List.of(),null,List.of());}
         @Override public ApprovalReview review(long userId,long quoteId,ApprovalRequest request){
             calls++;user=userId;quote=quoteId;this.request=request;
             if(conflict)throw new CheckoutException(409,"PROPOSAL_EXPIRED","Validade encerrada.");
@@ -188,6 +195,7 @@ class CustomOrderHandlerTest{
             return new Approval(order(),replay);
         }
         @Override public CustomOrder find(Long userId,long id){calls++;scope=userId;return order();}
+        @Override public CustomOrder cancel(long userId,long id){calls++;user=userId;return order();}
         @Override public CustomOrder findByQuote(Long userId,long quoteId){calls++;scope=userId;return order();}
         @Override public CustomOrder findByKey(long userId,UUID key){calls++;scope=userId;return order();}
         @Override public Transition transition(long actorId,long orderId,UUID key,CustomOrderTransitionRequest request){calls++;user=actorId;this.key=key;transition=request;return new Transition(order(),replay);}
