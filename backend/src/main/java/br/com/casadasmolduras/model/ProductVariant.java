@@ -10,6 +10,4 @@ public record ProductVariant(
         String measurementReference,
         String finish,
         BigDecimal price,
-        int availableQuantity
-) {
-}
+        int availableQuantity) {}

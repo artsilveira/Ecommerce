@@ -5,8 +5,7 @@ import java.util.regex.Pattern;
 
 public final class RegisterRequest {
     private static final Pattern EMAIL = Pattern.compile(
-        "^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$"
-    );
+            "^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$");
 
     private final String name;
     private final String email;
@@ -25,7 +24,10 @@ public final class RegisterRequest {
             throw new IllegalArgumentException("Email inválido.");
         }
         String localPart = email.substring(0, email.indexOf('@'));
-        if (localPart.length() > 64 || localPart.startsWith(".") || localPart.endsWith(".") || localPart.contains("..")) {
+        if (localPart.length() > 64
+                || localPart.startsWith(".")
+                || localPart.endsWith(".")
+                || localPart.contains("..")) {
             throw new IllegalArgumentException("Email inválido.");
         }
         if (!validPassword(password) || hasUnpairedSurrogate(name)) {
@@ -36,9 +38,17 @@ public final class RegisterRequest {
         this.password = password;
     }
 
-    public String name() { return name; }
-    public String email() { return email; }
-    public String password() { return password; }
+    public String name() {
+        return name;
+    }
+
+    public String email() {
+        return email;
+    }
+
+    public String password() {
+        return password;
+    }
 
     public static boolean validPassword(String password) {
         if (password == null) return false;

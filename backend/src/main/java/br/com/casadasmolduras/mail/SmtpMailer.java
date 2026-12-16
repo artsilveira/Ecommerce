@@ -7,7 +7,6 @@ import jakarta.mail.Session;
 import jakarta.mail.Transport;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
-
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
@@ -20,10 +19,13 @@ public class SmtpMailer implements Mailer {
     private final Session session;
     private final Clock clock;
 
-    public SmtpMailer(MailSettings settings, Clock clock) { this(settings, clock, TIMEOUT); }
+    public SmtpMailer(MailSettings settings, Clock clock) {
+        this(settings, clock, TIMEOUT);
+    }
 
     SmtpMailer(MailSettings settings, Clock clock, Duration timeout) {
-        if (settings.transport() != MailSettings.Transport.SMTP) throw new IllegalArgumentException("Configuração SMTP obrigatória.");
+        if (settings.transport() != MailSettings.Transport.SMTP)
+            throw new IllegalArgumentException("Configuração SMTP obrigatória.");
         this.settings = settings;
         this.clock = clock;
         this.session = Session.getInstance(properties(settings, timeout));
@@ -56,7 +58,8 @@ public class SmtpMailer implements Mailer {
         try {
             MimeMessage mime = message(message);
             try (Transport transport = session.getTransport()) {
-                transport.connect(settings.smtpHost(), settings.smtpPort(), settings.smtpUsername(), settings.smtpPassword());
+                transport.connect(
+                        settings.smtpHost(), settings.smtpPort(), settings.smtpUsername(), settings.smtpPassword());
                 transport.sendMessage(mime, mime.getAllRecipients());
             }
         } catch (MessagingException exception) {
@@ -67,7 +70,7 @@ public class SmtpMailer implements Mailer {
     MimeMessage message(EmailMessage message) throws MessagingException {
         var mime = new MimeMessage(session);
         mime.setFrom(settings.sender());
-        mime.setRecipients(Message.RecipientType.TO, new InternetAddress[] { new InternetAddress(message.to(), true) });
+        mime.setRecipients(Message.RecipientType.TO, new InternetAddress[] {new InternetAddress(message.to(), true)});
         mime.setSubject(message.subject(), "UTF-8");
         mime.setText(message.body(), "UTF-8");
         mime.setSentDate(Date.from(clock.instant()));

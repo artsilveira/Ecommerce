@@ -1,12 +1,11 @@
 package br.com.casadasmolduras.config;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
 
 class MailSettingsTest {
     private static Map<String, String> gmail() {
@@ -29,7 +28,8 @@ class MailSettingsTest {
 
     @Test
     void outboxAcceptsCustomFolderAndSender() {
-        var settings = MailSettings.fromEnvironment(Map.of("MAIL_OUTBOX_DIR", "C:/emails", "MAIL_FROM", "Loja <loja@exemplo.test>")::get);
+        var settings = MailSettings.fromEnvironment(
+                Map.of("MAIL_OUTBOX_DIR", "C:/emails", "MAIL_FROM", "Loja <loja@exemplo.test>")::get);
         assertEquals(Path.of("C:/emails"), settings.outbox());
         assertEquals("loja@exemplo.test", settings.sender().getAddress());
     }
@@ -47,28 +47,41 @@ class MailSettingsTest {
     void port465UsesImplicitTls() {
         var environment = gmail();
         environment.put("SMTP_PORT", "465");
-        assertEquals(MailSettings.Security.SSL, MailSettings.fromEnvironment(environment::get).smtpSecurity());
+        assertEquals(
+                MailSettings.Security.SSL,
+                MailSettings.fromEnvironment(environment::get).smtpSecurity());
     }
 
     @Test
     void smtpRequiresEveryValue() {
-        for (String name : new String[] { "SMTP_HOST", "SMTP_USERNAME", "SMTP_PASSWORD", "MAIL_FROM" }) {
+        for (String name : new String[] {"SMTP_HOST", "SMTP_USERNAME", "SMTP_PASSWORD", "MAIL_FROM"}) {
             var environment = gmail();
             environment.remove(name);
-            var exception = assertThrows(IllegalArgumentException.class, () -> MailSettings.fromEnvironment(environment::get), name);
+            var exception = assertThrows(
+                    IllegalArgumentException.class, () -> MailSettings.fromEnvironment(environment::get), name);
             assertTrue(exception.getMessage().contains(name), exception.getMessage());
         }
     }
 
     @Test
     void rejectsUnknownOrUnsafeValues() {
-        assertThrows(IllegalArgumentException.class, () -> MailSettings.fromEnvironment(Map.of("MAIL_TRANSPORT", "sendmail")::get));
-        assertThrows(IllegalArgumentException.class, () -> MailSettings.fromEnvironment(Map.of("MAIL_FROM", "a@b.c\r\nBcc: x@y.z")::get));
-        assertThrows(IllegalArgumentException.class, () -> MailSettings.fromEnvironment(Map.of("MAIL_FROM", "sem endereço")::get));
-        for (var change : Map.of("SMTP_SECURITY", "none", "SMTP_PORT", "abc", "SMTP_HOST", "smtp.gmail.com/x").entrySet()) {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> MailSettings.fromEnvironment(Map.of("MAIL_TRANSPORT", "sendmail")::get));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> MailSettings.fromEnvironment(Map.of("MAIL_FROM", "a@b.c\r\nBcc: x@y.z")::get));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> MailSettings.fromEnvironment(Map.of("MAIL_FROM", "sem endereço")::get));
+        for (var change : Map.of("SMTP_SECURITY", "none", "SMTP_PORT", "abc", "SMTP_HOST", "smtp.gmail.com/x")
+                .entrySet()) {
             var environment = gmail();
             environment.put(change.getKey(), change.getValue());
-            assertThrows(IllegalArgumentException.class, () -> MailSettings.fromEnvironment(environment::get), change.getKey());
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> MailSettings.fromEnvironment(environment::get),
+                    change.getKey());
         }
     }
 

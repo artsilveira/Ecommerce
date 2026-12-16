@@ -1,14 +1,13 @@
 package br.com.casadasmolduras.security;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
 
 class AttemptLimiterTest {
     @Test
@@ -39,14 +38,27 @@ class AttemptLimiterTest {
 
     @Test
     void rejectsInvalidConfiguration() {
-        assertThrows(IllegalArgumentException.class, () -> new AttemptLimiter(0, Duration.ofMinutes(1), Clock.systemUTC()));
+        assertThrows(
+                IllegalArgumentException.class, () -> new AttemptLimiter(0, Duration.ofMinutes(1), Clock.systemUTC()));
         assertThrows(IllegalArgumentException.class, () -> new AttemptLimiter(1, Duration.ZERO, Clock.systemUTC()));
     }
 
     private static class MutableClock extends Clock {
         Instant now = Instant.parse("2026-12-16T12:00:00Z");
-        @Override public ZoneId getZone() { return ZoneOffset.UTC; }
-        @Override public Clock withZone(ZoneId zone) { return Clock.fixed(now, zone); }
-        @Override public Instant instant() { return now; }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return Clock.fixed(now, zone);
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
     }
 }

@@ -2,7 +2,6 @@ package br.com.casadasmolduras.repository;
 
 import br.com.casadasmolduras.config.DatabaseConnection;
 import br.com.casadasmolduras.model.Category;
-
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -22,17 +21,12 @@ public class CategoryRepository {
 
         List<Category> categories = new ArrayList<>();
 
-        try (
-                Connection connection = DatabaseConnection.open();
+        try (Connection connection = DatabaseConnection.open();
                 PreparedStatement statement = connection.prepareStatement(sql);
-                ResultSet result = statement.executeQuery()
-        ) {
+                ResultSet result = statement.executeQuery()) {
             while (result.next()) {
-                Category category = new Category(
-                        result.getLong("id"),
-                        result.getString("name"),
-                        result.getString("slug")
-                );
+                Category category =
+                        new Category(result.getLong("id"), result.getString("name"), result.getString("slug"));
 
                 categories.add(category);
             }

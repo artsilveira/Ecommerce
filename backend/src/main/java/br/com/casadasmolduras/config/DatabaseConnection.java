@@ -6,8 +6,7 @@ import java.sql.SQLException;
 
 public final class DatabaseConnection {
 
-    private DatabaseConnection() {
-    }
+    private DatabaseConnection() {}
 
     public static Connection open() throws SQLException {
         String url = requiredEnvironmentVariable("DB_URL");
@@ -29,9 +28,7 @@ public final class DatabaseConnection {
         String value = System.getenv(name);
 
         if (value == null || value.isBlank()) {
-            throw new IllegalStateException(
-                    "Variável de ambiente obrigatória não configurada: " + name
-            );
+            throw new IllegalStateException("Variável de ambiente obrigatória não configurada: " + name);
         }
 
         return value;

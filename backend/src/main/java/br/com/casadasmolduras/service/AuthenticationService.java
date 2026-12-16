@@ -9,7 +9,6 @@ import br.com.casadasmolduras.repository.SessionRepository;
 import br.com.casadasmolduras.repository.UserRepository;
 import br.com.casadasmolduras.security.PasswordHasher;
 import br.com.casadasmolduras.security.SessionTokens;
-
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
@@ -38,9 +37,11 @@ public class AuthenticationService {
             throw new AuthenticationException();
         }
         String token = SessionTokens.create();
-        sessions.create(credentials.get().user().id(), SessionTokens.hash(token),
-            clock.instant().plus(SESSION_DURATION),
-            SessionTokens.isValid(previousToken) ? SessionTokens.hash(previousToken) : null);
+        sessions.create(
+                credentials.get().user().id(),
+                SessionTokens.hash(token),
+                clock.instant().plus(SESSION_DURATION),
+                SessionTokens.isValid(previousToken) ? SessionTokens.hash(previousToken) : null);
         return new LoginResult(credentials.get().user(), token);
     }
 

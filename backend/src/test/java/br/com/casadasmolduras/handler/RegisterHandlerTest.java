@@ -1,5 +1,7 @@
 package br.com.casadasmolduras.handler;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import br.com.casadasmolduras.exception.EmailAlreadyRegisteredException;
 import br.com.casadasmolduras.model.RegisteredUser;
 import br.com.casadasmolduras.repository.UserRepository;
@@ -10,25 +12,22 @@ import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpServer;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-
 import java.net.InetSocketAddress;
-import java.time.Clock;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class RegisterHandlerTest {
     private static final String PASSWORD = "Uma frase longa de teste!";
@@ -42,9 +41,11 @@ class RegisterHandlerTest {
     void startServer() throws Exception {
         repository = new StubRepository();
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/api/auth/register", new RegisterHandler(
-            new RegistrationService(repository, new PasswordHasher()), new AuthThrottle(Clock.systemUTC(), false)
-        ));
+        server.createContext(
+                "/api/auth/register",
+                new RegisterHandler(
+                        new RegistrationService(repository, new PasswordHasher()),
+                        new AuthThrottle(Clock.systemUTC(), false)));
         server.start();
         baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
         client = HttpClient.newHttpClient();
@@ -52,13 +53,20 @@ class RegisterHandlerTest {
 
     @AfterEach
     void stopServer() {
-        try { if (client != null) client.close(); }
-        finally { if (server != null) server.stop(0); }
+        try {
+            if (client != null) client.close();
+        } finally {
+            if (server != null) server.stop(0);
+        }
     }
 
     @Test
     void createsCustomerWithNormalizedDataAndProtectedPassword() throws Exception {
-        var response = send("/api/auth/register", "POST", body("  Cliente de Teste  ", " CLIENTE@EXEMPLO.TEST ", PASSWORD), "application/json; charset=utf-8");
+        var response = send(
+                "/api/auth/register",
+                "POST",
+                body("  Cliente de Teste  ", " CLIENTE@EXEMPLO.TEST ", PASSWORD),
+                "application/json; charset=utf-8");
         assertEquals(201, response.statusCode());
         var user = json(response);
         assertEquals(1, user.get("id").getAsLong());
@@ -70,13 +78,16 @@ class RegisterHandlerTest {
         assertFalse(response.body().contains(repository.lastHash));
         assertFalse(response.headers().firstValue("Set-Cookie").isPresent());
         assertEquals("no-store", response.headers().firstValue("Cache-Control").orElseThrow());
-        assertEquals("application/json; charset=UTF-8", response.headers().firstValue("Content-Type").orElseThrow());
+        assertEquals(
+                "application/json; charset=UTF-8",
+                response.headers().firstValue("Content-Type").orElseThrow());
         assertTrue(new PasswordHasher().verify(PASSWORD, repository.lastHash));
     }
 
     @Test
     void duplicateEmailReturns409WithoutAnotherAccount() throws Exception {
-        assertEquals(201, post(body("Cliente", "cliente@exemplo.test", PASSWORD)).statusCode());
+        assertEquals(
+                201, post(body("Cliente", "cliente@exemplo.test", PASSWORD)).statusCode());
         var response = post(body("Outro Cliente", " CLIENTE@EXEMPLO.TEST ", PASSWORD));
         assertEquals(409, response.statusCode());
         assertEquals("EMAIL_ALREADY_REGISTERED", json(response).get("error").getAsString());
@@ -86,13 +97,26 @@ class RegisterHandlerTest {
     @ParameterizedTest
     @ValueSource(strings = {"role", "is_active", "password_hash", "id"})
     void refusesClientControlledPrivileges(String field) throws Exception {
-        JsonObject request = JsonParser.parseString(body("Cliente", "cliente@exemplo.test", PASSWORD)).getAsJsonObject();
+        JsonObject request = JsonParser.parseString(body("Cliente", "cliente@exemplo.test", PASSWORD))
+                .getAsJsonObject();
         request.addProperty(field, "ADMIN");
         assertInvalid(post(gson.toJson(request)));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "{}", "[]", "null", "true", "{", "{name:'Cliente'}", "{\"name\":null}", "{\"name\":1}", "{\"name\":{}}"})
+    @ValueSource(
+            strings = {
+                "",
+                "{}",
+                "[]",
+                "null",
+                "true",
+                "{",
+                "{name:'Cliente'}",
+                "{\"name\":null}",
+                "{\"name\":1}",
+                "{\"name\":{}}"
+            })
     void rejectsInvalidOrIncompleteJson(String request) throws Exception {
         assertInvalid(post(request));
     }
@@ -100,7 +124,8 @@ class RegisterHandlerTest {
     @ParameterizedTest
     @ValueSource(strings = {"name", "email", "password"})
     void rejectsMissingAndNonStringFields(String field) throws Exception {
-        JsonObject request = JsonParser.parseString(body("Cliente", "cliente@exemplo.test", PASSWORD)).getAsJsonObject();
+        JsonObject request = JsonParser.parseString(body("Cliente", "cliente@exemplo.test", PASSWORD))
+                .getAsJsonObject();
         request.remove(field);
         assertInvalid(post(gson.toJson(request)));
         request.addProperty(field, 42);
@@ -116,7 +141,18 @@ class RegisterHandlerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", " ", "sem-arroba", "a@@exemplo.test", "a@localhost", ".a@exemplo.test", "a..b@exemplo.test", "a@-exemplo.test", "a@exemplo..test"})
+    @ValueSource(
+            strings = {
+                "",
+                " ",
+                "sem-arroba",
+                "a@@exemplo.test",
+                "a@localhost",
+                ".a@exemplo.test",
+                "a..b@exemplo.test",
+                "a@-exemplo.test",
+                "a@exemplo..test"
+            })
     void rejectsInvalidEmail(String email) throws Exception {
         assertInvalid(post(body("Cliente", email, PASSWORD)));
     }
@@ -147,7 +183,9 @@ class RegisterHandlerTest {
     @Test
     void rejectsMalformedUtf8() throws Exception {
         var request = HttpRequest.newBuilder(URI.create(baseUrl + "/api/auth/register"))
-            .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofByteArray(new byte[]{(byte)0xc3, 0x28})).build();
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofByteArray(new byte[] {(byte) 0xc3, 0x28}))
+                .build();
         assertInvalid(client.send(request, HttpResponse.BodyHandlers.ofString()));
     }
 
@@ -171,8 +209,14 @@ class RegisterHandlerTest {
         var method = send("/api/auth/register", "GET", "", null);
         assertEquals(405, method.statusCode());
         assertEquals("POST", method.headers().firstValue("Allow").orElseThrow());
-        assertEquals(404, send("/api/auth/register/extra", "POST", "{}", "application/json").statusCode());
-        assertEquals(400, send("/api/auth/register?role=ADMIN", "POST", "{}", "application/json").statusCode());
+        assertEquals(
+                404,
+                send("/api/auth/register/extra", "POST", "{}", "application/json")
+                        .statusCode());
+        assertEquals(
+                400,
+                send("/api/auth/register?role=ADMIN", "POST", "{}", "application/json")
+                        .statusCode());
         assertEquals(0, repository.calls);
     }
 
@@ -201,27 +245,36 @@ class RegisterHandlerTest {
     private String body(String name, String email, String password) {
         return gson.toJson(Map.of("name", name, "email", email, "password", password));
     }
+
     private HttpResponse<String> post(String body) throws Exception {
         return send("/api/auth/register", "POST", body, "application/json");
     }
+
     private HttpResponse<String> send(String path, String method, String body, String contentType) throws Exception {
         var builder = HttpRequest.newBuilder(URI.create(baseUrl + path)).timeout(Duration.ofSeconds(10));
         if (contentType != null) builder.header("Content-Type", contentType);
-        return client.send(builder.method(method, HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8)).build(), HttpResponse.BodyHandlers.ofString());
+        return client.send(
+                builder.method(method, HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
     }
+
     private JsonObject json(HttpResponse<String> response) {
         return JsonParser.parseString(response.body()).getAsJsonObject();
     }
+
     private void assertInvalid(HttpResponse<String> response) {
         assertEquals(400, response.statusCode());
         assertEquals("INVALID_REGISTRATION", json(response).get("error").getAsString());
         assertEquals(0, repository.calls);
     }
+
     private static class StubRepository extends UserRepository {
         final Map<String, RegisteredUser> users = new HashMap<>();
         int calls;
         String lastHash;
         boolean fail;
+
         @Override
         public RegisteredUser createCustomer(String name, String email, String passwordHash) throws SQLException {
             calls++;

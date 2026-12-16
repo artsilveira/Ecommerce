@@ -3,22 +3,24 @@ package br.com.casadasmolduras.model;
 import java.math.BigDecimal;
 
 public record ProductFilter(
-    int page,
-    String categorySlug,
-    String searchTerm,
-    ProductSort sort,
-    BigDecimal minPrice,
-    BigDecimal maxPrice,
-    BigDecimal widthCm,
-    BigDecimal heightCm,
-    String finish
-) {
+        int page,
+        String categorySlug,
+        String searchTerm,
+        ProductSort sort,
+        BigDecimal minPrice,
+        BigDecimal maxPrice,
+        BigDecimal widthCm,
+        BigDecimal heightCm,
+        String finish) {
     private static final BigDecimal MAX_PRICE = new BigDecimal("9999999999.99");
 
     public ProductFilter(
-            int page, String categorySlug, String searchTerm, ProductSort sort,
-            BigDecimal minPrice, BigDecimal maxPrice
-    ) {
+            int page,
+            String categorySlug,
+            String searchTerm,
+            ProductSort sort,
+            BigDecimal minPrice,
+            BigDecimal maxPrice) {
         this(page, categorySlug, searchTerm, sort, minPrice, maxPrice, null, null, null);
     }
 
@@ -29,8 +31,8 @@ public record ProductFilter(
         if (sort == null) {
             throw new IllegalArgumentException("Ordenação obrigatória.");
         }
-        if (categorySlug != null && (categorySlug.length() > 120
-                || !categorySlug.matches("[a-z0-9]+(?:-[a-z0-9]+)*"))) {
+        if (categorySlug != null
+                && (categorySlug.length() > 120 || !categorySlug.matches("[a-z0-9]+(?:-[a-z0-9]+)*"))) {
             throw new IllegalArgumentException("Slug de categoria inválido.");
         }
         if (searchTerm != null) {
@@ -58,8 +60,7 @@ public record ProductFilter(
 
     private static BigDecimal validateDimension(BigDecimal value) {
         if (value == null) return null;
-        if (value.signum() <= 0 || value.scale() > 2
-                || value.compareTo(new BigDecimal("999999.99")) > 0) {
+        if (value.signum() <= 0 || value.scale() > 2 || value.compareTo(new BigDecimal("999999.99")) > 0) {
             throw new IllegalArgumentException("Medida deve ser positiva e ter até duas casas decimais.");
         }
         return value.setScale(2);

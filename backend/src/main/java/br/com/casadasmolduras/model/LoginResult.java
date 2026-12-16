@@ -8,6 +8,12 @@ public final class LoginResult {
         this.user = user;
         this.token = token;
     }
-    public RegisteredUser user() { return user; }
-    public String token() { return token; }
+
+    public RegisteredUser user() {
+        return user;
+    }
+
+    public String token() {
+        return token;
+    }
 }

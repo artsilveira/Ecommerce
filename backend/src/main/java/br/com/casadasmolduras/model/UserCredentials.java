@@ -10,7 +10,16 @@ public final class UserCredentials {
         this.passwordHash = passwordHash;
         this.active = active;
     }
-    public RegisteredUser user() { return user; }
-    public String passwordHash() { return passwordHash; }
-    public boolean active() { return active; }
+
+    public RegisteredUser user() {
+        return user;
+    }
+
+    public String passwordHash() {
+        return passwordHash;
+    }
+
+    public boolean active() {
+        return active;
+    }
 }

@@ -1,13 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-export interface User { id: number; name: string; email: string; role: string }
-interface Session { user: User; csrfToken: string }
+export interface User {
+  id: number
+  name: string
+  email: string
+  role: string
+}
+interface Session {
+  user: User
+  csrfToken: string
+}
 type AuthState =
-  | { status: 'checking' | 'anonymous' | 'error'; session: null }
-  | { status: 'authenticated'; session: Session }
+  { status: 'checking' | 'anonymous' | 'error'; session: null } | { status: 'authenticated'; session: Session }
 
 export class AuthError extends Error {
-  constructor(public status: number, public code: string, message: string) { super(message) }
+  constructor(
+    public status: number,
+    public code: string,
+    message: string,
+  ) {
+    super(message)
+  }
 }
 
 async function authRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -18,25 +31,36 @@ async function authRequest<T>(path: string, options: RequestInit = {}): Promise<
     throw new AuthError(0, 'NETWORK_ERROR', 'Não foi possível conectar. Verifique sua conexão e tente novamente.')
   }
   if (!response.ok) {
-    const body = await response.json().catch(() => ({})) as { error?: string; message?: string }
+    const body = (await response.json().catch(() => ({}))) as { error?: string; message?: string }
     const code = body.error ?? 'UNKNOWN_ERROR'
-    const message = response.status === 401 ? 'Email ou senha inválidos, ou sessão expirada.'
-      : (code === 'TOO_MANY_ATTEMPTS' || code === 'SERVER_BUSY') && body.message ? body.message
-      : code === 'EMAIL_ALREADY_REGISTERED' ? 'Este email já está cadastrado. Entre na sua conta.'
-      : code === 'INVALID_RESET_TOKEN' ? 'Este link de redefinição é inválido, já foi usado ou expirou. Solicite um novo link.'
-      : code === 'INVALID_PASSWORD' ? 'A nova senha deve conter de 15 a 128 caracteres e não pode conter apenas espaços.'
-      : code === 'INVALID_PASSWORD_RESET' ? 'Confira o email informado e tente novamente.'
-      : response.status === 403 ? 'Não foi possível validar a sessão. Atualize a página e tente novamente.'
-      : response.status === 400 ? 'Confira os dados informados. O cadastro exige nome, email válido e senha de 15 a 128 caracteres.'
-      : 'Não foi possível concluir a operação. Tente novamente em instantes.'
+    const message =
+      response.status === 401
+        ? 'Email ou senha inválidos, ou sessão expirada.'
+        : (code === 'TOO_MANY_ATTEMPTS' || code === 'SERVER_BUSY') && body.message
+          ? body.message
+          : code === 'EMAIL_ALREADY_REGISTERED'
+            ? 'Este email já está cadastrado. Entre na sua conta.'
+            : code === 'INVALID_RESET_TOKEN'
+              ? 'Este link de redefinição é inválido, já foi usado ou expirou. Solicite um novo link.'
+              : code === 'INVALID_PASSWORD'
+                ? 'A nova senha deve conter de 15 a 128 caracteres e não pode conter apenas espaços.'
+                : code === 'INVALID_PASSWORD_RESET'
+                  ? 'Confira o email informado e tente novamente.'
+                  : response.status === 403
+                    ? 'Não foi possível validar a sessão. Atualize a página e tente novamente.'
+                    : response.status === 400
+                      ? 'Confira os dados informados. O cadastro exige nome, email válido e senha de 15 a 128 caracteres.'
+                      : 'Não foi possível concluir a operação. Tente novamente em instantes.'
     throw new AuthError(response.status, code, message)
   }
   if (response.status === 204) return undefined as T
-  return await response.json() as T
+  return (await response.json()) as T
 }
 
 const jsonOptions = (body: object): RequestInit => ({
-  method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8' }, body: JSON.stringify(body),
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json; charset=utf-8' },
+  body: JSON.stringify(body),
 })
 
 export function registerCustomer(name: string, email: string, password: string) {
@@ -61,12 +85,15 @@ export function useAuth() {
       const session = await authRequest<Session>('me')
       if (generation.current === current) setState({ status: 'authenticated', session })
     } catch (error) {
-      if (generation.current === current) setState({ status: error instanceof AuthError && error.status === 401 ? 'anonymous' : 'error', session: null })
+      if (generation.current === current)
+        setState({ status: error instanceof AuthError && error.status === 401 ? 'anonymous' : 'error', session: null })
     }
   }, [])
   useEffect(() => {
     void refresh()
-    return () => { generation.current++ }
+    return () => {
+      generation.current++
+    }
   }, [refresh])
 
   async function signIn(email: string, password: string) {

@@ -13,7 +13,6 @@ import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
-
 import java.io.IOException;
 import java.io.StringReader;
 import java.nio.ByteBuffer;
@@ -29,7 +28,8 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public class PasswordResetHandler implements HttpHandler {
-    public static final String REQUEST_MESSAGE = "Se o email estiver cadastrado, enviaremos um link para redefinir a senha. Confira também a caixa de spam.";
+    public static final String REQUEST_MESSAGE =
+            "Se o email estiver cadastrado, enviaremos um link para redefinir a senha. Confira também a caixa de spam.";
     private static final Logger LOGGER = Logger.getLogger(PasswordResetHandler.class.getName());
     private static final int MAX_BODY_BYTES = 16 * 1024;
     private static final String REQUEST_PATH = "/api/auth/password-reset/request";
@@ -96,7 +96,10 @@ public class PasswordResetHandler implements HttpHandler {
                 LOGGER.log(Level.SEVERE, "Falha na redefinição de senha. SQLState: {0}", exception.getSQLState());
                 error(exchange, 500, "INTERNAL_SERVER_ERROR", "Não foi possível redefinir a senha.");
             } catch (RuntimeException exception) {
-                LOGGER.log(Level.SEVERE, "Falha interna na redefinição de senha. Tipo: {0}", exception.getClass().getSimpleName());
+                LOGGER.log(
+                        Level.SEVERE,
+                        "Falha interna na redefinição de senha. Tipo: {0}",
+                        exception.getClass().getSimpleName());
                 error(exchange, 500, "INTERNAL_SERVER_ERROR", "Não foi possível redefinir a senha.");
             }
         }
@@ -106,7 +109,8 @@ public class PasswordResetHandler implements HttpHandler {
         String email;
         try {
             email = parse(body, Set.of("email")).get("email").strip().toLowerCase(Locale.ROOT);
-            if (email.length() > 254 || !email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) throw new IllegalArgumentException();
+            if (email.length() > 254 || !email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"))
+                throw new IllegalArgumentException();
         } catch (IOException | IllegalArgumentException | IllegalStateException exception) {
             error(exchange, 400, "INVALID_PASSWORD_RESET", "Informe somente um email válido em um objeto JSON.");
             return;
@@ -124,14 +128,21 @@ public class PasswordResetHandler implements HttpHandler {
             return;
         }
         service.confirm(new PasswordResetConfirmation(fields.get("token"), fields.get("password")));
-        exchange.getResponseHeaders().add("Set-Cookie", AuthHandler.COOKIE_NAME + "=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"
-            + (settings.secureCookie() ? "; Secure" : ""));
+        exchange.getResponseHeaders()
+                .add(
+                        "Set-Cookie",
+                        AuthHandler.COOKIE_NAME + "=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"
+                                + (settings.secureCookie() ? "; Secure" : ""));
         JsonResponse.send(exchange, 200, Map.of("message", "Senha redefinida. Entre com a nova senha."));
     }
 
     private static Map<String, String> parse(byte[] body, Set<String> names) throws IOException {
-        String json = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
-            .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(body)).toString();
+        String json = StandardCharsets.UTF_8
+                .newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(body))
+                .toString();
         Map<String, String> fields = new HashMap<>();
         try (JsonReader reader = new JsonReader(new StringReader(json))) {
             reader.setStrictness(Strictness.STRICT);
@@ -154,7 +165,7 @@ public class PasswordResetHandler implements HttpHandler {
     private boolean validOrigin(HttpExchange exchange) {
         List<String> origins = exchange.getRequestHeaders().get("Origin");
         return (origins == null || (origins.size() == 1 && origins.getFirst().equals(settings.appOrigin())))
-            && !"cross-site".equalsIgnoreCase(exchange.getRequestHeaders().getFirst("Sec-Fetch-Site"));
+                && !"cross-site".equalsIgnoreCase(exchange.getRequestHeaders().getFirst("Sec-Fetch-Site"));
     }
 
     private static void error(HttpExchange exchange, int status, String code, String message) throws IOException {

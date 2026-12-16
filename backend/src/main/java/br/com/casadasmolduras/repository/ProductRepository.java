@@ -2,14 +2,13 @@ package br.com.casadasmolduras.repository;
 
 import br.com.casadasmolduras.config.DatabaseConnection;
 import br.com.casadasmolduras.model.Category;
-import br.com.casadasmolduras.model.ProductPage;
-import br.com.casadasmolduras.model.ProductSummary;
-import br.com.casadasmolduras.model.ProductSort;
-import br.com.casadasmolduras.model.ProductFilter;
 import br.com.casadasmolduras.model.ProductDetail;
+import br.com.casadasmolduras.model.ProductFilter;
 import br.com.casadasmolduras.model.ProductImage;
+import br.com.casadasmolduras.model.ProductPage;
+import br.com.casadasmolduras.model.ProductSort;
+import br.com.casadasmolduras.model.ProductSummary;
 import br.com.casadasmolduras.model.ProductVariant;
-
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -30,14 +29,12 @@ public class ProductRepository {
         return findActivePage(page, categorySlug, null);
     }
 
-    public ProductPage findActivePage(int page, String categorySlug, String searchTerm)
-            throws SQLException {
+    public ProductPage findActivePage(int page, String categorySlug, String searchTerm) throws SQLException {
         return findActivePage(page, categorySlug, searchTerm, ProductSort.ID);
     }
 
-    public ProductPage findActivePage(
-            int page, String categorySlug, String searchTerm, ProductSort sort
-    ) throws SQLException {
+    public ProductPage findActivePage(int page, String categorySlug, String searchTerm, ProductSort sort)
+            throws SQLException {
         return findActivePage(new ProductFilter(page, categorySlug, searchTerm, sort, null, null));
     }
 
@@ -57,8 +54,7 @@ public class ProductRepository {
         List<String> priceConditions = new ArrayList<>();
         if (filter.minPrice() != null) priceConditions.add("MIN(v.price) >= ?");
         if (filter.maxPrice() != null) priceConditions.add("MIN(v.price) <= ?");
-        String priceFilter = priceConditions.isEmpty()
-            ? "" : " HAVING " + String.join(" AND ", priceConditions) + "\n";
+        String priceFilter = priceConditions.isEmpty() ? "" : " HAVING " + String.join(" AND ", priceConditions) + "\n";
         String sql = """
             SELECT
                 p.id,
@@ -82,15 +78,14 @@ public class ProductRepository {
                 + (filter.heightCm() == null ? "" : " AND v.height_cm = ?\n")
                 + (filter.finish() == null ? "" : " AND LOWER(v.finish) = LOWER(?)\n") + """
             GROUP BY p.id, c.id
-            """ + priceFilter + " ORDER BY " + orderBy + "\n LIMIT ? OFFSET ?";
+            """ + priceFilter
+                + " ORDER BY " + orderBy + "\n LIMIT ? OFFSET ?";
 
         List<ProductSummary> products = new ArrayList<>();
         long offset = ((long) page - 1) * PAGE_SIZE;
 
-        try (
-            Connection connection = DatabaseConnection.open();
-            PreparedStatement statement = connection.prepareStatement(sql)
-        ) {
+        try (Connection connection = DatabaseConnection.open();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
             int parameter = 1;
             if (categorySlug != null) {
                 statement.setString(parameter++, categorySlug);
@@ -119,19 +114,17 @@ public class ProductRepository {
             try (ResultSet result = statement.executeQuery()) {
                 while (result.next()) {
                     Category category = new Category(
-                        result.getLong("category_id"),
-                        result.getString("category_name"),
-                        result.getString("category_slug")
-                    );
+                            result.getLong("category_id"),
+                            result.getString("category_name"),
+                            result.getString("category_slug"));
                     products.add(new ProductSummary(
-                        result.getLong("id"),
-                        result.getString("name"),
-                        result.getString("slug"),
-                        category,
-                        result.getBigDecimal("starting_price"),
-                        result.getBoolean("available"),
-                        result.getBoolean("is_featured")
-                    ));
+                            result.getLong("id"),
+                            result.getString("name"),
+                            result.getString("slug"),
+                            category,
+                            result.getBigDecimal("starting_price"),
+                            result.getBoolean("available"),
+                            result.getBoolean("is_featured")));
                 }
             }
         }
@@ -143,8 +136,7 @@ public class ProductRepository {
         return new ProductPage(products, page, PAGE_SIZE, hasNext);
     }
 
-    public Optional<ProductDetail> findActiveById(long productId)
-            throws SQLException {
+    public Optional<ProductDetail> findActiveById(long productId) throws SQLException {
 
         String sql = """
         SELECT
@@ -171,10 +163,8 @@ public class ProductRepository {
           )
         """;
 
-        try (
-                Connection connection = DatabaseConnection.open();
-                PreparedStatement statement = connection.prepareStatement(sql)
-        ) {
+        try (Connection connection = DatabaseConnection.open();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, productId);
 
             try (ResultSet result = statement.executeQuery()) {
@@ -185,8 +175,7 @@ public class ProductRepository {
                 Category category = new Category(
                         result.getLong("category_id"),
                         result.getString("category_name"),
-                        result.getString("category_slug")
-                );
+                        result.getString("category_slug"));
 
                 ProductDetail product = new ProductDetail(
                         result.getLong("id"),
@@ -197,18 +186,14 @@ public class ProductRepository {
                         category,
                         result.getBoolean("is_featured"),
                         findActiveVariants(connection, productId),
-                        findImages(connection, productId)
-                );
+                        findImages(connection, productId));
 
                 return Optional.of(product);
             }
         }
     }
 
-    private List<ProductVariant> findActiveVariants(
-            Connection connection,
-            long productId
-    ) throws SQLException {
+    private List<ProductVariant> findActiveVariants(Connection connection, long productId) throws SQLException {
 
         String sql = """
         SELECT
@@ -241,8 +226,7 @@ public class ProductRepository {
                             result.getString("measurement_reference"),
                             result.getString("finish"),
                             result.getBigDecimal("price"),
-                            result.getInt("available_quantity")
-                    ));
+                            result.getInt("available_quantity")));
                 }
             }
         }
@@ -250,10 +234,7 @@ public class ProductRepository {
         return variants;
     }
 
-    private List<ProductImage> findImages(
-            Connection connection,
-            long productId
-    ) throws SQLException {
+    private List<ProductImage> findImages(Connection connection, long productId) throws SQLException {
 
         String sql = """
         SELECT
@@ -277,8 +258,7 @@ public class ProductRepository {
                             result.getLong("id"),
                             result.getString("image_url"),
                             result.getString("alt_text"),
-                            result.getInt("display_order")
-                    ));
+                            result.getInt("display_order")));
                 }
             }
         }

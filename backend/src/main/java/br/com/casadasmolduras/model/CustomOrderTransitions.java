@@ -5,10 +5,22 @@ import java.util.List;
 import java.util.Set;
 
 public final class CustomOrderTransitions {
-    public static final Set<String> STATUSES = Set.of("AWAITING_DEPOSIT", "IN_PRODUCTION", "AWAITING_BALANCE", "READY_FOR_PICKUP",
-        "READY_FOR_DELIVERY", "OUT_FOR_DELIVERY", "COMPLETED", "CANCELLED");
-    private CustomOrderTransitions() { }
-    public static String ready(String method) { return method.equals("PICKUP") ? "READY_FOR_PICKUP" : "READY_FOR_DELIVERY"; }
+    public static final Set<String> STATUSES = Set.of(
+            "AWAITING_DEPOSIT",
+            "IN_PRODUCTION",
+            "AWAITING_BALANCE",
+            "READY_FOR_PICKUP",
+            "READY_FOR_DELIVERY",
+            "OUT_FOR_DELIVERY",
+            "COMPLETED",
+            "CANCELLED");
+
+    private CustomOrderTransitions() {}
+
+    public static String ready(String method) {
+        return method.equals("PICKUP") ? "READY_FOR_PICKUP" : "READY_FOR_DELIVERY";
+    }
+
     public static List<String> allowed(String current, String method, BigDecimal balance) {
         if (!Set.of("PICKUP", "DELIVERY").contains(method == null ? "" : method) || balance == null) return List.of();
         return switch (current) {

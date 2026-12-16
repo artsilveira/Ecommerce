@@ -98,7 +98,9 @@ ID inválido retorna HTTP 400 com INVALID_PRODUCT_ID. Produto inexistente, inati
 
 Testes JUnit 5 em backend/src/test/java verificam o contrato HTTP com servidor local em porta efêmera e repositório controlado. Cobertura: combinação de busca, categoria, faixa de preço, ordenação e página, caracteres especiais e limites de tamanho, decodificação de parâmetros, rejeição de entradas inválidas/repetidas, lista vazia, métodos HTTP, detalhes de produto e resposta genérica de erro. A suíte não utiliza credenciais nem altera o PostgreSQL; a consulta SQL real requer validação de integração separada.
 
-Integração contínua em .github/workflows/ci.yml: a cada push no master e em cada pull request, o GitHub Actions sobe um PostgreSQL 18 vazio, cria os bancos de teste pelos scripts de db/, executa mvn test e confere que nenhum teste de banco foi ignorado. O frontend é compilado e passa pelos testes Playwright. Nenhuma credencial ou dado da loja é usado.
+Formatação automática: o backend segue o palantir-java-format, aplicado pelo Spotless (no diretório backend, mvn spotless:apply, ou na janela Maven do IntelliJ, Plugins → spotless → spotless:apply). O frontend segue o Prettier (no diretório frontend, npm run format). O CI recusa código fora do formato. O Reformat Code padrão do IntelliJ usa outro estilo e não deve ser usado nos arquivos Java.
+
+Integração contínua em .github/workflows/ci.yml: a cada push no master e em cada pull request, o GitHub Actions confere a formatação, sobe um PostgreSQL 18 vazio, cria os bancos de teste pelos scripts de db/, executa mvn test e confere que nenhum teste de banco foi ignorado. O frontend é compilado e passa pelos testes Playwright. Nenhuma credencial ou dado da loja é usado.
 
 Execução pelo Maven: no diretório backend, executar mvn test ou usar a janela Maven do IntelliJ, Lifecycle → test. Após a alteração do pom.xml, recarregar o projeto Maven. Dependências de teste: JUnit Jupiter 5.14.5 e Maven Surefire 3.7.0. As versões de todos os plugins do Maven ficam fixas no pom.xml, e o build recusa JDK anterior ao 25 ou Maven anterior ao 3.9. Logs do Password4j seguem para o java.util.logging pelo slf4j-jdk14.
 

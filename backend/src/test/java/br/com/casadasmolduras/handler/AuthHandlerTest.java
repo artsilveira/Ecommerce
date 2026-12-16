@@ -1,5 +1,7 @@
 package br.com.casadasmolduras.handler;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import br.com.casadasmolduras.config.AuthSettings;
 import br.com.casadasmolduras.exception.ServerBusyException;
 import br.com.casadasmolduras.model.RegisteredUser;
@@ -14,12 +16,6 @@ import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpServer;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -34,8 +30,11 @@ import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
-
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class AuthHandlerTest {
     private static final String PASSWORD = "Uma frase longa de teste!";
@@ -68,8 +67,11 @@ class AuthHandlerTest {
 
     @AfterEach
     void stopServer() {
-        try { if (client != null) client.close(); }
-        finally { if (server != null) server.stop(0); }
+        try {
+            if (client != null) client.close();
+        } finally {
+            if (server != null) server.stop(0);
+        }
     }
 
     @Test
@@ -88,7 +90,8 @@ class AuthHandlerTest {
         assertFalse(response.body().contains(raw));
         assertFalse(response.body().contains(HASH));
         assertFalse(response.body().contains(PASSWORD));
-        assertEquals("CUSTOMER", json(response).getAsJsonObject("user").get("role").getAsString());
+        assertEquals(
+                "CUSTOMER", json(response).getAsJsonObject("user").get("role").getAsString());
         assertTrue(SessionTokens.validCsrf(raw, csrf(response)));
         assertEquals("no-store", response.headers().firstValue("Cache-Control").orElseThrow());
     }
@@ -98,7 +101,9 @@ class AuthHandlerTest {
         var login = login(null);
         var response = request("/api/auth/me", "GET", "", cookie(login));
         assertEquals(200, response.statusCode());
-        assertEquals(USER.email(), json(response).getAsJsonObject("user").get("email").getAsString());
+        assertEquals(
+                USER.email(),
+                json(response).getAsJsonObject("user").get("email").getAsString());
         assertEquals(csrf(login), csrf(response));
         assertTrue(response.headers().firstValue("Set-Cookie").isEmpty());
     }
@@ -117,7 +122,10 @@ class AuthHandlerTest {
     void logoutRequiresCorrectCsrfAndKeepsSessionOnRejection() throws Exception {
         var login = login(null);
         assertEquals(403, request("/api/auth/logout", "POST", "", cookie(login)).statusCode());
-        assertEquals(403, request("/api/auth/logout", "POST", "", cookie(login), "X-CSRF-Token", SessionTokens.create()).statusCode());
+        assertEquals(
+                403,
+                request("/api/auth/logout", "POST", "", cookie(login), "X-CSRF-Token", SessionTokens.create())
+                        .statusCode());
         assertEquals(200, request("/api/auth/me", "GET", "", cookie(login)).statusCode());
     }
 
@@ -162,17 +170,27 @@ class AuthHandlerTest {
     @Test
     void failedLoginDoesNotRevokeExistingSession() throws Exception {
         var login = login(null);
-        assertEquals(401, request("/api/auth/login", "POST", body(USER.email(), "Senha incorreta de teste"), cookie(login)).statusCode());
+        assertEquals(
+                401,
+                request("/api/auth/login", "POST", body(USER.email(), "Senha incorreta de teste"), cookie(login))
+                        .statusCode());
         assertEquals(200, request("/api/auth/me", "GET", "", cookie(login)).statusCode());
     }
 
     @Test
     void rejectsMissingInvalidAndDuplicateSessionCookies() throws Exception {
         assertEquals(401, request("/api/auth/me", "GET", "", null).statusCode());
-        assertEquals(401, request("/api/auth/me", "GET", "", "casa_session=invalid").statusCode());
+        assertEquals(
+                401, request("/api/auth/me", "GET", "", "casa_session=invalid").statusCode());
         var login = login(null);
-        assertEquals(401, request("/api/auth/me", "GET", "", cookie(login) + "; " + cookie(login)).statusCode());
-        assertEquals(401, request("/api/auth/me", "GET", "", "casa_session=" + SessionTokens.create()).statusCode());
+        assertEquals(
+                401,
+                request("/api/auth/me", "GET", "", cookie(login) + "; " + cookie(login))
+                        .statusCode());
+        assertEquals(
+                401,
+                request("/api/auth/me", "GET", "", "casa_session=" + SessionTokens.create())
+                        .statusCode());
     }
 
     @ParameterizedTest
@@ -185,14 +203,23 @@ class AuthHandlerTest {
 
     @Test
     void acceptsConfiguredOriginButRejectsCrossSiteFetch() throws Exception {
-        assertEquals(200, request("/api/auth/login", "POST", body(USER.email(), PASSWORD), null, "Origin", baseUrl).statusCode());
-        assertEquals(403, request("/api/auth/login", "POST", body(USER.email(), PASSWORD), null, "Sec-Fetch-Site", "cross-site").statusCode());
+        assertEquals(
+                200,
+                request("/api/auth/login", "POST", body(USER.email(), PASSWORD), null, "Origin", baseUrl)
+                        .statusCode());
+        assertEquals(
+                403,
+                request("/api/auth/login", "POST", body(USER.email(), PASSWORD), null, "Sec-Fetch-Site", "cross-site")
+                        .statusCode());
     }
 
     @Test
     void secureConfigurationSetsSecureCookie() throws Exception {
         server.removeContext("/api/auth");
-        server.createContext("/api/auth", new AuthHandler(service, new AuthSettings("https://loja.example", true), new AuthThrottle(clock, false)));
+        server.createContext(
+                "/api/auth",
+                new AuthHandler(
+                        service, new AuthSettings("https://loja.example", true), new AuthThrottle(clock, false)));
         assertTrue(login(null).headers().firstValue("Set-Cookie").orElseThrow().contains("; Secure"));
         assertThrows(IllegalArgumentException.class, () -> new AuthSettings("https://loja.example", false));
         assertThrows(IllegalArgumentException.class, () -> new AuthSettings("https://loja.example/path", true));
@@ -209,17 +236,29 @@ class AuthHandlerTest {
     void rejectsExtraDuplicateFieldsAndTrailingJson() throws Exception {
         var data = JsonParser.parseString(body(USER.email(), PASSWORD)).getAsJsonObject();
         data.addProperty("role", "ADMIN");
-        assertEquals(400, request("/api/auth/login", "POST", gson.toJson(data), null).statusCode());
+        assertEquals(
+                400, request("/api/auth/login", "POST", gson.toJson(data), null).statusCode());
         String json = body(USER.email(), PASSWORD);
         assertEquals(400, request("/api/auth/login", "POST", json + "{}", null).statusCode());
-        assertEquals(400, request("/api/auth/login", "POST", json.replace("\"email\":", "\"email\":\"outro@exemplo.test\",\"email\":"), null).statusCode());
+        assertEquals(
+                400,
+                request(
+                                "/api/auth/login",
+                                "POST",
+                                json.replace("\"email\":", "\"email\":\"outro@exemplo.test\",\"email\":"),
+                                null)
+                        .statusCode());
         assertEquals(0, users.calls);
     }
 
     @Test
     void validatesBodyLimitsAndMethodContract() throws Exception {
-        assertEquals(413, request("/api/auth/login", "POST", " ".repeat(16385), null).statusCode());
-        assertEquals(400, request("/api/auth/login", "POST", body(USER.email(), "a".repeat(129)), null).statusCode());
+        assertEquals(
+                413, request("/api/auth/login", "POST", " ".repeat(16385), null).statusCode());
+        assertEquals(
+                400,
+                request("/api/auth/login", "POST", body(USER.email(), "a".repeat(129)), null)
+                        .statusCode());
         assertEquals(400, request("/api/auth/login?email=x", "POST", "{}", null).statusCode());
         var method = request("/api/auth/login", "GET", "", null);
         assertEquals(405, method.statusCode());
@@ -230,7 +269,10 @@ class AuthHandlerTest {
 
     @Test
     void normalizesEmailAndHidesDatabaseErrors() throws Exception {
-        assertEquals(200, request("/api/auth/login", "POST", body(" CLIENTE@EXEMPLO.TEST ", PASSWORD), null).statusCode());
+        assertEquals(
+                200,
+                request("/api/auth/login", "POST", body(" CLIENTE@EXEMPLO.TEST ", PASSWORD), null)
+                        .statusCode());
         users.fail = true;
         var response = login(null);
         assertEquals(500, response.statusCode());
@@ -241,24 +283,34 @@ class AuthHandlerTest {
     @Test
     void repeatedFailuresBlockTheEmailUntilTheWindowEnds() throws Exception {
         for (int attempt = 0; attempt < 10; attempt++) {
-            assertEquals(401, request("/api/auth/login", "POST", body(USER.email(), "Senha errada de teste!!"), null).statusCode());
+            assertEquals(
+                    401,
+                    request("/api/auth/login", "POST", body(USER.email(), "Senha errada de teste!!"), null)
+                            .statusCode());
         }
         var blocked = login(null);
         assertEquals(429, blocked.statusCode());
         assertEquals("TOO_MANY_ATTEMPTS", json(blocked).get("error").getAsString());
         assertEquals("900", blocked.headers().firstValue("Retry-After").orElseThrow());
         assertFalse(blocked.headers().firstValue("Set-Cookie").isPresent());
-        assertEquals(401, request("/api/auth/login", "POST", body("outra@exemplo.test", PASSWORD), null).statusCode());
+        assertEquals(
+                401,
+                request("/api/auth/login", "POST", body("outra@exemplo.test", PASSWORD), null)
+                        .statusCode());
         clock.now = clock.now.plus(Duration.ofMinutes(15));
         assertEquals(200, login(null).statusCode());
     }
 
     @Test
     void successfulLoginClearsPreviousFailures() throws Exception {
-        for (int attempt = 0; attempt < 9; attempt++) request("/api/auth/login", "POST", body(USER.email(), "Senha errada de teste!!"), null);
+        for (int attempt = 0; attempt < 9; attempt++)
+            request("/api/auth/login", "POST", body(USER.email(), "Senha errada de teste!!"), null);
         assertEquals(200, login(null).statusCode());
         for (int attempt = 0; attempt < 9; attempt++) {
-            assertEquals(401, request("/api/auth/login", "POST", body(USER.email(), "Senha errada de teste!!"), null).statusCode());
+            assertEquals(
+                    401,
+                    request("/api/auth/login", "POST", body(USER.email(), "Senha errada de teste!!"), null)
+                            .statusCode());
         }
         assertEquals(200, login(null).statusCode());
     }
@@ -277,10 +329,18 @@ class AuthHandlerTest {
     @Test
     void busyPasswordHashingAnswersServiceUnavailable() throws Exception {
         var busy = new PasswordHasher() {
-            @Override public boolean verify(String password, String encodedHash) { throw new ServerBusyException(); }
+            @Override
+            public boolean verify(String password, String encodedHash) {
+                throw new ServerBusyException();
+            }
         };
         server.removeContext("/api/auth");
-        server.createContext("/api/auth", new AuthHandler(new AuthenticationService(users, sessions, busy, clock), new AuthSettings(baseUrl, false), throttle));
+        server.createContext(
+                "/api/auth",
+                new AuthHandler(
+                        new AuthenticationService(users, sessions, busy, clock),
+                        new AuthSettings(baseUrl, false),
+                        throttle));
         var response = login(null);
         assertEquals(503, response.statusCode());
         assertEquals("SERVER_BUSY", json(response).get("error").getAsString());
@@ -291,57 +351,99 @@ class AuthHandlerTest {
     private HttpResponse<String> login(String cookie) throws Exception {
         return request("/api/auth/login", "POST", body(USER.email(), PASSWORD), cookie);
     }
+
     private String body(String email, String password) {
         return gson.toJson(Map.of("email", email, "password", password));
     }
-    private HttpResponse<String> request(String path, String method, String body, String cookie, String... headers) throws Exception {
+
+    private HttpResponse<String> request(String path, String method, String body, String cookie, String... headers)
+            throws Exception {
         var builder = HttpRequest.newBuilder(URI.create(baseUrl + path)).timeout(Duration.ofSeconds(10));
         if (method.equals("POST")) builder.header("Content-Type", "application/json");
         if (cookie != null) builder.header("Cookie", cookie);
         if (headers.length > 0) builder.headers(headers);
-        return client.send(builder.method(method, HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+        return client.send(
+                builder.method(method, HttpRequest.BodyPublishers.ofString(body))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
     }
+
     private JsonObject json(HttpResponse<String> response) {
         return JsonParser.parseString(response.body()).getAsJsonObject();
     }
+
     private String cookie(HttpResponse<String> response) {
         return response.headers().firstValue("Set-Cookie").orElseThrow().split(";", 2)[0];
     }
-    private String token(HttpResponse<String> response) { return cookie(response).split("=", 2)[1]; }
-    private String csrf(HttpResponse<String> response) { return json(response).get("csrfToken").getAsString(); }
+
+    private String token(HttpResponse<String> response) {
+        return cookie(response).split("=", 2)[1];
+    }
+
+    private String csrf(HttpResponse<String> response) {
+        return json(response).get("csrfToken").getAsString();
+    }
 
     private static class MutableClock extends Clock {
         Instant now = Instant.parse("2026-11-04T12:00:00Z");
-        @Override public ZoneId getZone() { return ZoneOffset.UTC; }
-        @Override public Clock withZone(ZoneId zone) { return Clock.fixed(now, zone); }
-        @Override public Instant instant() { return now; }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return Clock.fixed(now, zone);
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
     }
+
     private static class Users extends UserRepository {
         boolean active = true;
         boolean fail;
         int calls;
-        @Override public Optional<UserCredentials> findCredentialsByEmail(String email) throws SQLException {
+
+        @Override
+        public Optional<UserCredentials> findCredentialsByEmail(String email) throws SQLException {
             calls++;
             if (fail) throw new SQLException("DB_DETAIL_SENTINEL", "08006");
             return email.equals(USER.email()) ? Optional.of(new UserCredentials(USER, HASH, active)) : Optional.empty();
         }
     }
+
     private static class Sessions extends SessionRepository {
-        private record Entry(Instant expiresAt, boolean revoked) { }
+        private record Entry(Instant expiresAt, boolean revoked) {}
+
         final Map<String, Entry> entries = new HashMap<>();
         private final Clock clock;
         private final Users users;
-        Sessions(Clock clock, Users users) { this.clock = clock; this.users = users; }
-        @Override public void create(long userId, String hash, Instant expiry, String previousHash) {
+
+        Sessions(Clock clock, Users users) {
+            this.clock = clock;
+            this.users = users;
+        }
+
+        @Override
+        public void create(long userId, String hash, Instant expiry, String previousHash) {
             if (previousHash != null) revoke(previousHash);
             entries.put(hash, new Entry(expiry, false));
         }
-        @Override public Optional<RegisteredUser> findActiveUser(String hash) {
+
+        @Override
+        public Optional<RegisteredUser> findActiveUser(String hash) {
             Entry entry = entries.get(hash);
             return entry != null && !entry.revoked() && entry.expiresAt().isAfter(clock.instant()) && users.active
-                ? Optional.of(USER) : Optional.empty();
+                    ? Optional.of(USER)
+                    : Optional.empty();
         }
-        @Override public void revoke(String hash) {
+
+        @Override
+        public void revoke(String hash) {
             Entry entry = entries.get(hash);
             if (entry != null) entries.put(hash, new Entry(entry.expiresAt(), true));
         }

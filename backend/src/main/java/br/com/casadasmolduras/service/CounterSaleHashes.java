@@ -9,9 +9,17 @@ import java.util.HexFormat;
 
 public final class CounterSaleHashes {
     private static final Gson JSON = new Gson();
-    private CounterSaleHashes() { }
+
+    private CounterSaleHashes() {}
+
     public static String request(long actorId, CounterSaleRequest request) {
-        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(("counter-sale:v1:" + actorId + ":" + JSON.toJson(request)).getBytes(StandardCharsets.UTF_8))); }
-        catch (NoSuchAlgorithmException exception) { throw new IllegalStateException(exception); }
+        try {
+            return HexFormat.of()
+                    .formatHex(MessageDigest.getInstance("SHA-256")
+                            .digest(("counter-sale:v1:" + actorId + ":" + JSON.toJson(request))
+                                    .getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 }

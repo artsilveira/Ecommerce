@@ -4,8 +4,19 @@ import java.util.List;
 import java.util.Set;
 
 public final class OrderTransitions {
-    public static final Set<String> STATUSES = Set.of("PENDING_PAYMENT", "CONFIRMED", "PREPARING", "READY_FOR_PICKUP", "READY_FOR_DELIVERY", "OUT_FOR_DELIVERY", "COMPLETED", "CANCELLED", "EXPIRED");
-    private OrderTransitions() { }
+    public static final Set<String> STATUSES = Set.of(
+            "PENDING_PAYMENT",
+            "CONFIRMED",
+            "PREPARING",
+            "READY_FOR_PICKUP",
+            "READY_FOR_DELIVERY",
+            "OUT_FOR_DELIVERY",
+            "COMPLETED",
+            "CANCELLED",
+            "EXPIRED");
+
+    private OrderTransitions() {}
+
     public static List<String> allowed(String current, String method) {
         if (!Set.of("PICKUP", "DELIVERY").contains(method == null ? "" : method)) return List.of();
         return switch (current) {
