@@ -1,6 +1,7 @@
 package br.com.casadasmolduras.service;
 
 import br.com.casadasmolduras.model.ApprovalRequest;
+import br.com.casadasmolduras.model.PaymentRequest;
 import com.google.gson.Gson;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -19,8 +20,11 @@ public final class CustomOrderHashes {
         return digest(new Review(userId, quoteId, revisionId, request, productionPrice.toPlainString(), productionDays, shippingFee.toPlainString(), depositPercentage.toPlainString(), validUntil));
     }
     public static String submission(long userId, long quoteId, ApprovalRequest request, String reviewHash) { return digest(new Submission(userId, quoteId, request, reviewHash)); }
+    public static String payment(long userId, long orderId, PaymentRequest request) {
+        return digest("custom-order-payment:v1:" + userId + ":" + orderId + ":" + request.paymentMethod() + ":" + request.outcome());
+    }
     private static String digest(Object value) {
-        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(JSON.toJson(value).getBytes(StandardCharsets.UTF_8))); }
+        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest((value instanceof String text ? text : JSON.toJson(value)).getBytes(StandardCharsets.UTF_8))); }
         catch (NoSuchAlgorithmException exception) { throw new IllegalStateException(exception); }
     }
 }

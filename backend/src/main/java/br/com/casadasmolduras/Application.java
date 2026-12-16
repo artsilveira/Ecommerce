@@ -3,6 +3,7 @@ package br.com.casadasmolduras;
 import br.com.casadasmolduras.handler.ProposalHandler;
 import br.com.casadasmolduras.handler.CustomOrderHandler;
 import br.com.casadasmolduras.repository.CustomOrderRepository;
+import br.com.casadasmolduras.repository.CustomOrderPaymentRepository;
 import br.com.casadasmolduras.repository.ProposalRepository;
 import br.com.casadasmolduras.config.ProposalSettings;
 import br.com.casadasmolduras.handler.QuoteHandler;
@@ -82,8 +83,9 @@ public class Application {
         var customerProposals = new ProposalHandler(proposals, new SessionGuard(authentication, authSettings), false);
         var adminProposals = new ProposalHandler(proposals, new SessionGuard(authentication, authSettings), true);
         var customOrders = new CustomOrderRepository(checkoutSettings);
-        var customerCustomOrders = new CustomOrderHandler(customOrders, new SessionGuard(authentication, authSettings), false);
-        var adminCustomOrders = new CustomOrderHandler(customOrders, new SessionGuard(authentication, authSettings), true);
+        var customOrderPayments = new CustomOrderPaymentRepository(new SimulatedPaymentGateway());
+        var customerCustomOrders = new CustomOrderHandler(customOrders, customOrderPayments, new SessionGuard(authentication, authSettings), false);
+        var adminCustomOrders = new CustomOrderHandler(customOrders, customOrderPayments, new SessionGuard(authentication, authSettings), true);
         server.createContext("/api/quotes", exchange -> {
             String path = exchange.getRequestURI().getPath();
             if (path.matches("/api/quotes/[^/]+/proposals(?:/.*)?")) customerProposals.handle(exchange);

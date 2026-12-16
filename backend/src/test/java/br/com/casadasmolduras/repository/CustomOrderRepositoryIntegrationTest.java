@@ -16,6 +16,7 @@ class CustomOrderRepositoryIntegrationTest{
     static final CustomOrderRepository orders=repository(FEES);
     static final ProposalRepository proposals=new ProposalRepository(new ProposalSettings(7,new BigDecimal("50.00"))){@Override protected Connection open()throws SQLException{return app();}};
     static final QuoteRepository quotes=new QuoteRepository(){@Override protected Connection open()throws SQLException{return app();}};
+    static final CustomOrderPaymentRepository payments=new CustomOrderPaymentRepository(new br.com.casadasmolduras.payment.SimulatedPaymentGateway()){@Override protected Connection open()throws SQLException{return app();}};
     static long customer,other,actor;
     static Connection app()throws SQLException{return DriverManager.getConnection(URL,"ecommerce_app","");}
     static Connection owner()throws SQLException{return DriverManager.getConnection(URL,"custom_order_test_owner","");}
@@ -138,10 +139,73 @@ class CustomOrderRepositoryIntegrationTest{
         business("CUSTOM_ORDER_NOT_FOUND",()->orders.findByQuote(customer,foreign));
         var admin=orders.list(null,"AWAITING_DEPOSIT",1);
         assertTrue(admin.items().stream().anyMatch(item->item.id()==foreignOrder.id()));assertNotNull(admin.items().getFirst().customer());
-        assertTrue(orders.list(null,"COMPLETED",1).items().isEmpty());
+        assertTrue(orders.list(null,"COMPLETED",1).items().stream().allMatch(item->item.status().equals("COMPLETED")));
         for(String privilege:List.of("UPDATE","DELETE"))
             assertEquals(0,number("SELECT CASE WHEN has_table_privilege('ecommerce_app','public.custom_orders','"+privilege+"') THEN 1 ELSE 0 END"));
         assertEquals(0,number("SELECT CASE WHEN has_column_privilege('ecommerce_app','public.custom_orders','status','INSERT') THEN 1 ELSE 0 END"));
         assertEquals(0,number("SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('product_variants','stock_movements')"));
+    }
+
+    static CustomOrderPaymentRepository.Submission pay(long order,String outcome,UUID key)throws SQLException{return payments.simulate(customer,order,key,new PaymentRequest("PIX",outcome));}
+    static CustomOrder move(long order,String from,String to)throws SQLException{return orders.transition(actor,order,UUID.randomUUID(),new CustomOrderTransitionRequest(from,to,"Etapa registrada pela loja.")).order();}
+    @Test void pickupJourneyChargesDepositThenBalanceAndCompletes()throws Exception{
+        long quote=proposed("206.50");long id=approve(quote,pickup(1),UUID.randomUUID()).order().id();
+        var declined=pay(id,"DECLINED",UUID.randomUUID());
+        assertEquals("DECLINED",declined.payment().status());assertEquals("SIMULATED_DECLINE",declined.payment().failureCode());assertEquals("AWAITING_DEPOSIT",declined.order().status());
+        UUID key=UUID.randomUUID();var deposit=pay(id,"APPROVED",key);
+        assertEquals("DEPOSIT",deposit.payment().installment());assertEquals(new BigDecimal("103.25"),deposit.payment().amount());
+        assertEquals("IN_PRODUCTION",deposit.order().status());assertNotNull(deposit.order().productionStartedAt());assertNotNull(deposit.order().expectedReadyDate());
+        assertTrue(pay(id,"APPROVED",key).replayed());
+        business("PAYMENT_IDEMPOTENCY_CONFLICT",()->payments.simulate(customer,id,key,new PaymentRequest("CARD","APPROVED")));
+        business("CUSTOM_ORDER_NOT_PAYABLE",()->pay(id,"APPROVED",UUID.randomUUID()));
+        business("CUSTOM_ORDER_NOT_FOUND",()->payments.simulate(other,id,UUID.randomUUID(),new PaymentRequest("PIX","APPROVED")));
+        assertEquals(List.of("AWAITING_BALANCE"),orders.find(null,id).allowedTransitions());
+        assertEquals("AWAITING_BALANCE",move(id,"IN_PRODUCTION","AWAITING_BALANCE").status());
+        assertTrue(orders.find(null,id).allowedTransitions().isEmpty());
+        var balance=pay(id,"APPROVED",UUID.randomUUID());
+        assertEquals("BALANCE",balance.payment().installment());assertEquals(new BigDecimal("103.25"),balance.payment().amount());assertEquals("READY_FOR_PICKUP",balance.order().status());
+        var done=move(id,"READY_FOR_PICKUP","COMPLETED");
+        assertEquals("COMPLETED",done.status());assertEquals(5,done.history().size());assertEquals(3,done.payments().size());
+        assertEquals(2,number("SELECT count(*) FROM custom_order_payments WHERE custom_order_id=? AND status='APPROVED'",id));
+        assertEquals(3,payments.list(customer,id).size());
+    }
+    @Test void fullDepositDeliveryOrderSkipsBalance()throws Exception{
+        var full=new ProposalRepository(new ProposalSettings(7,new BigDecimal("100.00"))){@Override protected Connection open()throws SQLException{return app();}};
+        long quote=quote(customer);full.publish(actor,quote,new ProposalRequest(0,"Moldura sob medida.",List.of(new ProposalRequest.Component("Peça",new BigDecimal("80.00"))),5));
+        var order=approve(quote,delivery(1,"CENTRAL"),UUID.randomUUID()).order();
+        assertEquals(new BigDecimal("95.00"),order.depositAmount());assertEquals(new BigDecimal("0.00"),order.balanceAmount());
+        assertEquals("IN_PRODUCTION",pay(order.id(),"APPROVED",UUID.randomUUID()).order().status());
+        business("INVALID_CUSTOM_ORDER_TRANSITION",()->move(order.id(),"IN_PRODUCTION","AWAITING_BALANCE"));
+        move(order.id(),"IN_PRODUCTION","READY_FOR_DELIVERY");move(order.id(),"READY_FOR_DELIVERY","OUT_FOR_DELIVERY");
+        assertEquals("COMPLETED",move(order.id(),"OUT_FOR_DELIVERY","COMPLETED").status());
+        business("CUSTOM_ORDER_NOT_PAYABLE",()->pay(order.id(),"APPROVED",UUID.randomUUID()));
+    }
+    @Test void transitionsAreAuditedIdempotentAndRequirePayments()throws Exception{
+        long id=approve(proposed("73.20"),pickup(1),UUID.randomUUID()).order().id();
+        business("INVALID_CUSTOM_ORDER_TRANSITION",()->move(id,"AWAITING_DEPOSIT","IN_PRODUCTION"));
+        sql("UPDATE custom_orders SET status='IN_PRODUCTION' WHERE id="+id);
+        business("CUSTOM_ORDER_PAYMENT_REQUIRED",()->move(id,"IN_PRODUCTION","AWAITING_BALANCE"));
+        sql("UPDATE custom_orders SET status='AWAITING_DEPOSIT' WHERE id="+id);
+        pay(id,"APPROVED",UUID.randomUUID());
+        business("CUSTOM_ORDER_STATUS_CHANGED",()->move(id,"AWAITING_BALANCE","READY_FOR_PICKUP"));
+        UUID key=UUID.randomUUID();var request=new CustomOrderTransitionRequest("IN_PRODUCTION","AWAITING_BALANCE","Produção concluída.");
+        assertFalse(orders.transition(actor,id,key,request).replayed());assertTrue(orders.transition(actor,id,key,request).replayed());
+        business("TRANSITION_IDEMPOTENCY_CONFLICT",()->orders.transition(actor,id,key,new CustomOrderTransitionRequest("IN_PRODUCTION","AWAITING_BALANCE","Outro motivo.")));
+        assertTrue(orders.findTransition(actor,id,key).replayed());business("TRANSITION_NOT_FOUND",()->orders.findTransition(customer,id,key));
+        sql("UPDATE custom_orders SET status='READY_FOR_PICKUP' WHERE id="+id);
+        business("CUSTOM_ORDER_PAYMENT_REQUIRED",()->move(id,"READY_FOR_PICKUP","COMPLETED"));
+        assertEquals("Operador",orders.find(null,id).history().get(2).performedBy());
+    }
+    @Test void concurrentDepositPaymentsApproveOnce()throws Exception{
+        long id=approve(proposed("73.20"),pickup(1),UUID.randomUUID()).order().id();var start=new CountDownLatch(1);
+        try(var pool=Executors.newVirtualThreadPerTaskExecutor()){
+            List<Future<String>> futures=new ArrayList<>();
+            for(int i=0;i<6;i++)futures.add(pool.submit(()->{start.await();try{pay(id,"APPROVED",UUID.randomUUID());return "PAID";}catch(CheckoutException e){return e.code();}}));
+            start.countDown();List<String> results=new ArrayList<>();for(var future:futures)results.add(future.get());
+            assertEquals(1,Collections.frequency(results,"PAID"));assertEquals(5,Collections.frequency(results,"CUSTOM_ORDER_NOT_PAYABLE"));
+        }
+        assertEquals(1,number("SELECT count(*) FROM custom_order_payments WHERE custom_order_id=?",id));
+        assertEquals(0,number("SELECT CASE WHEN has_column_privilege('ecommerce_app','public.custom_orders','total','UPDATE') THEN 1 ELSE 0 END"));
+        assertEquals(0,number("SELECT CASE WHEN has_table_privilege('ecommerce_app','public.custom_order_payments','UPDATE') THEN 1 ELSE 0 END"));
     }
 }

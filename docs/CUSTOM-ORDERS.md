@@ -6,7 +6,7 @@ Revisão: 15/12/2026. API, interface e testes concluídos. [CUSTOM-ORDERS-SETUP.
 
 Cliente aprova a versão vigente da proposta do próprio orçamento, escolhe retirada ou entrega e cria uma única encomenda com total, sinal e saldo confirmados (PRD RF10, RN19, RN28, RN30 e RN31). Cliente e administração consultam encomendas e histórico.
 
-Não inclui pagamento simulado do sinal ou do saldo, início de produção, liberação, entrega ou cancelamento. A encomenda nasce em AWAITING_DEPOSIT e permanece nesse estado até o incremento de pagamentos de encomenda. Encomendas não reservam nem baixam variações prontas; insumos são conferidos administrativamente.
+A encomenda nasce em AWAITING_DEPOSIT. Pagamento do sinal e do saldo, produção e entrega estão em [CUSTOM-ORDER-PAYMENTS.md](CUSTOM-ORDER-PAYMENTS.md); cancelamento ainda não está disponível. Encomendas não reservam nem baixam variações prontas; insumos são conferidos administrativamente.
 
 A aprovação da proposta registra a aprovação das especificações da versão aprovada. O prazo de produção começa com a confirmação do sinal, evento posterior à aprovação.
 

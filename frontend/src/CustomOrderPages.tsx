@@ -6,8 +6,8 @@ import { OrderError, orderDate, orderRequest, postOptions, useOrderData } from '
 import type { DeliveryOptions } from './orders'
 import { pieceNames } from './quotes'
 import type { Proposal } from './proposals'
-import { clearPendingApproval, customOrderStatus, readPendingApproval, savePendingApproval, zoneNames } from './customOrders'
-import type { Approval, ApprovalRequest, ApprovalReview, CustomOrder, CustomOrderPage, Fulfillment, PendingApproval, Zone } from './customOrders'
+import { clearOperationKey, clearPendingApproval, customOrderStatus, operationKey, readPendingApproval, readyDate, savePendingApproval, zoneNames } from './customOrders'
+import type { Approval, ApprovalRequest, ApprovalReview, CustomOrder, CustomOrderPage, CustomOrderPaymentSubmission, CustomOrderTransition, Fulfillment, PendingApproval, Zone } from './customOrders'
 
 const finalErrors = ['INVALID_APPROVAL', 'PROPOSAL_REVISION_CHANGED', 'PROPOSAL_EXPIRED', 'APPROVAL_CHANGED', 'QUOTE_ALREADY_APPROVED', 'QUOTE_NOT_APPROVABLE']
 
@@ -88,13 +88,99 @@ export function QuoteCustomOrderLink({ auth, quoteId, admin }: { auth: Auth; quo
   return <div className="notice mt-6"><p className="font-semibold">Proposta aprovada · Encomenda #{order.id}</p><p className="mt-3 text-sm">{customOrderStatus[order.status] ?? order.status} · Total {currency(order.total)} · Sinal {currency(order.depositAmount)}</p><a className="button mt-5" href={`#${admin ? 'admin/' : ''}custom-order/${order.id}`}>Acompanhar encomenda</a></div>
 }
 
+type Notice = { text: string; ok: boolean }
+
+function InstallmentPayment({ auth, order, onChanged }: { auth: Auth; order: CustomOrder; onChanged: (order: CustomOrder, notice?: Notice) => void }) {
+  const [method, setMethod] = useState<'PIX' | 'CARD'>('PIX')
+  const [outcome, setOutcome] = useState<'APPROVED' | 'DECLINED'>('APPROVED')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const submitting = useRef(false)
+  const deposit = order.status === 'AWAITING_DEPOSIT'
+  const amount = deposit ? order.depositAmount : order.balanceAmount
+  async function pay(event: FormEvent) {
+    event.preventDefault()
+    if (!auth.session || submitting.current) return
+    submitting.current = true; setBusy(true); setError('')
+    const session = auth.session
+    try {
+      const key = operationKey('payment', session.user.id, order.id)
+      let result: CustomOrderPaymentSubmission
+      try { result = await orderRequest<CustomOrderPaymentSubmission>(`/api/custom-orders/${order.id}/payments/simulate`, postOptions(session.csrfToken, { paymentMethod: method, outcome }, key)) }
+      catch (error) {
+        if (error instanceof OrderError && ['NETWORK_ERROR', 'PAYMENT_IDEMPOTENCY_CONFLICT'].includes(error.code)) result = await orderRequest<CustomOrderPaymentSubmission>(`/api/custom-orders/${order.id}/payments/by-key/${key}`)
+        else throw error
+      }
+      clearOperationKey('payment', session.user.id, order.id)
+      const approved = result.payment.status === 'APPROVED'
+      onChanged(result.order, { ok: approved, text: approved ? (result.payment.installment === 'DEPOSIT' ? 'Sinal aprovado. A produção da sua peça começou.' : 'Saldo aprovado. Sua encomenda está liberada.') : 'Pagamento simulado recusado. Nenhum valor foi cobrado.' })
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Não foi possível simular o pagamento.')
+      if (error instanceof OrderError) {
+        if (error.status === 401) void auth.refresh()
+        if (error.code === 'CUSTOM_ORDER_NOT_PAYABLE') { clearOperationKey('payment', session.user.id, order.id); orderRequest<CustomOrder>(`/api/custom-orders/${order.id}`).then(next => onChanged(next, { ok: false, text: error.message })).catch(() => setError(error.message)) }
+      }
+    } finally { submitting.current = false; setBusy(false) }
+  }
+  return <section className="checkout-review mt-6" aria-labelledby="installment-title"><p className="eyebrow">Ambiente de demonstração</p><h2 id="installment-title" className="display-title mt-3 text-2xl">{deposit ? 'Pagar sinal' : 'Pagar saldo'}</h2><p className="mt-4 text-sm leading-relaxed text-stone-600">{deposit ? 'A produção começa assim que o sinal for aprovado.' : 'Com o saldo aprovado, a encomenda fica liberada para retirada ou entrega.'} Nenhuma cobrança real será realizada.</p>{error && <p role="alert" className="form-error mt-5">{error}</p>}
+    <form className="mt-6" onSubmit={event => void pay(event)}><fieldset disabled={busy} className="grid gap-5 border-0 p-0 sm:grid-cols-2"><div className="filter-label"><label htmlFor="installment-method">Forma de pagamento</label><select id="installment-method" className="field" value={method} onChange={event => setMethod(event.target.value as 'PIX' | 'CARD')}><option value="PIX">Pix simulado</option><option value="CARD">Cartão à vista simulado</option></select></div><div className="filter-label"><label htmlFor="installment-outcome">Resultado da simulação</label><select id="installment-outcome" className="field" value={outcome} onChange={event => setOutcome(event.target.value as 'APPROVED' | 'DECLINED')}><option value="APPROVED">Aprovar pagamento</option><option value="DECLINED">Recusar pagamento</option></select></div><p className="text-sm sm:col-span-2">Valor {deposit ? 'do sinal' : 'do saldo'}: <strong>{currency(amount)}</strong></p><button className="button justify-self-start sm:col-span-2" type="submit">{busy ? 'Processando simulação…' : deposit ? 'Simular pagamento do sinal' : 'Simular pagamento do saldo'}</button></fieldset></form>
+  </section>
+}
+
+function TransitionForm({ auth, order, onChanged }: { auth: Auth; order: CustomOrder; onChanged: (order: CustomOrder, notice?: Notice) => void }) {
+  const options = order.allowedTransitions ?? []
+  const [selected, setSelected] = useState('')
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const submitting = useRef(false)
+  const target = options.includes(selected) ? selected : options[0] ?? ''
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (!auth.session || submitting.current) return
+    if (!target || !reason.trim()) { setError('Informe o motivo da atualização.'); return }
+    submitting.current = true; setBusy(true); setError('')
+    const session = auth.session
+    try {
+      const key = operationKey('transition', session.user.id, order.id)
+      let result: CustomOrderTransition
+      try { result = await orderRequest<CustomOrderTransition>(`/api/admin/custom-orders/${order.id}/transitions`, postOptions(session.csrfToken, { expectedStatus: order.status, newStatus: target, reason }, key)) }
+      catch (error) {
+        if (error instanceof OrderError && ['NETWORK_ERROR', 'TRANSITION_IDEMPOTENCY_CONFLICT'].includes(error.code)) result = await orderRequest<CustomOrderTransition>(`/api/admin/custom-orders/${order.id}/transitions/by-key/${key}`)
+        else throw error
+      }
+      clearOperationKey('transition', session.user.id, order.id); setReason(''); setSelected(''); onChanged(result.order, { ok: true, text: 'Etapa registrada no histórico da encomenda.' })
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Não foi possível registrar a etapa.')
+      if (error instanceof OrderError) {
+        if (error.status === 401 || error.status === 403) void auth.refresh()
+        if (['CUSTOM_ORDER_STATUS_CHANGED', 'INVALID_CUSTOM_ORDER_TRANSITION', 'CUSTOM_ORDER_PAYMENT_REQUIRED'].includes(error.code)) {
+          clearOperationKey('transition', session.user.id, order.id); setReason('')
+          orderRequest<CustomOrder>(`/api/admin/custom-orders/${order.id}`).then(next => onChanged(next, { ok: false, text: error.message })).catch(() => {})
+        }
+      }
+    } finally { submitting.current = false; setBusy(false) }
+  }
+  const waiting: Record<string, string> = { AWAITING_DEPOSIT: 'Aguardando o pagamento simulado do sinal pelo cliente.', AWAITING_BALANCE: 'Aguardando o pagamento simulado do saldo pelo cliente.' }
+  return <section className="admin-card mt-6" aria-labelledby="custom-order-operation"><h2 id="custom-order-operation" className="display-title text-2xl">Operação da encomenda</h2>{error && <p role="alert" className="form-error mt-5">{error}</p>}
+    {options.length ? <form className="mt-5" onSubmit={event => void submit(event)}><fieldset disabled={busy} className="grid gap-5 border-0 p-0"><div className="filter-label"><label htmlFor="custom-order-next">Próxima etapa</label><select id="custom-order-next" className="field" value={target} onChange={event => setSelected(event.target.value)}>{options.map(status => <option value={status} key={status}>{customOrderStatus[status] ?? status}</option>)}</select></div><label className="filter-label">Motivo da atualização<input className="field" required maxLength={500} value={reason} onChange={event => setReason(event.target.value)} placeholder="Ex.: produção concluída e peça conferida" /></label><button type="submit" className="button justify-self-start">{busy ? 'Registrando…' : 'Registrar etapa'}</button></fieldset></form>
+      : <p className="mt-5 text-sm text-stone-600">{waiting[order.status] ?? 'Esta encomenda não possui avanço operacional disponível.'}</p>}
+  </section>
+}
+
 function OrderDetails({ auth, id, admin }: { auth: Auth; id: string; admin: boolean }) {
   const resource = useOrderData<CustomOrder>(`/api/${admin ? 'admin/' : ''}custom-orders/${id}`, auth.session!.user.id)
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const changed = (next: CustomOrder, message?: Notice) => { setNotice(message ?? null); resource.replace(next) }
   useEffect(() => { if (resource.error?.status === 401 || resource.error?.status === 403) void auth.refresh() }, [resource.error, auth.refresh])
   if (resource.loading) return <p role="status" className="mt-8">Consultando encomenda…</p>
   if (resource.error || !resource.data) return <div className="notice mt-8"><p role="alert">{resource.error?.message}</p><button className="button mt-5" onClick={resource.refresh}>Tentar novamente</button></div>
   const order = resource.data
-  return <><section className="checkout-review mt-6" aria-label="Dados da encomenda"><p className="order-state">{customOrderStatus[order.status] ?? order.status}</p><dl className="account-data mt-6">{order.customer && <><div><dt>Cliente</dt><dd>{order.customer.name}</dd></div><div><dt>Email</dt><dd className="break-words">{order.customer.email}</dd></div></>}<div><dt>Peça</dt><dd>{pieceNames[order.productType] ?? order.productType}</dd></div><div><dt>Orçamento</dt><dd><a className="text-link" href={`#${admin ? 'admin/' : ''}quote/${order.quoteId}`}>#{order.quoteId} · Versão {order.revisionNumber}</a></dd></div><div><dt>Recebimento</dt><dd>{order.fulfillmentMethod === 'PICKUP' ? 'Retirada na loja' : `Entrega · ${zoneNames[order.deliveryZone!]}`}</dd></div><div><dt>Destinatário</dt><dd className="break-words">{order.recipientName}</dd></div>{order.deliveryAddress && <div><dt>Endereço</dt><dd className="whitespace-pre-wrap break-words">{order.deliveryAddress}</dd></div>}<div><dt>Aprovada em</dt><dd>{orderDate(order.createdAt)}</dd></div></dl><p className="mt-6 font-semibold">Especificações aprovadas</p><p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed">{order.specifications}</p><Amounts value={order} /><p className="mt-5 text-sm leading-relaxed text-stone-600">Produção de {order.productionDays} dias úteis, iniciada após a confirmação do sinal. O saldo é pago antes da retirada ou entrega. Encomendas não utilizam o estoque de peças prontas.</p>{order.status === 'AWAITING_DEPOSIT' && <p className="notice mt-5">{admin ? 'Aguardando o pagamento simulado do sinal pelo cliente.' : 'O pagamento simulado do sinal será disponibilizado na próxima etapa da loja.'}</p>}</section>
+  return <><section className="checkout-review mt-6" aria-label="Dados da encomenda"><p className="order-state">{customOrderStatus[order.status] ?? order.status}</p><dl className="account-data mt-6">{order.customer && <><div><dt>Cliente</dt><dd>{order.customer.name}</dd></div><div><dt>Email</dt><dd className="break-words">{order.customer.email}</dd></div></>}<div><dt>Peça</dt><dd>{pieceNames[order.productType] ?? order.productType}</dd></div><div><dt>Orçamento</dt><dd><a className="text-link" href={`#${admin ? 'admin/' : ''}quote/${order.quoteId}`}>#{order.quoteId} · Versão {order.revisionNumber}</a></dd></div><div><dt>Recebimento</dt><dd>{order.fulfillmentMethod === 'PICKUP' ? 'Retirada na loja' : `Entrega · ${zoneNames[order.deliveryZone!]}`}</dd></div><div><dt>Destinatário</dt><dd className="break-words">{order.recipientName}</dd></div>{order.deliveryAddress && <div><dt>Endereço</dt><dd className="whitespace-pre-wrap break-words">{order.deliveryAddress}</dd></div>}<div><dt>Aprovada em</dt><dd>{orderDate(order.createdAt)}</dd></div></dl><p className="mt-6 font-semibold">Especificações aprovadas</p><p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed">{order.specifications}</p><Amounts value={order} /><p className="mt-5 text-sm leading-relaxed text-stone-600">Produção de {order.productionDays} dias úteis, iniciada após a confirmação do sinal. O saldo é pago antes da retirada ou entrega. Encomendas não utilizam o estoque de peças prontas.</p>{order.productionStartedAt && order.expectedReadyDate && <p className="notice mt-5">Produção iniciada em {orderDate(order.productionStartedAt)}. Previsão de conclusão: {readyDate(order.expectedReadyDate)}.</p>}</section>
+    {!admin && (order.status === 'AWAITING_DEPOSIT' || (order.status === 'AWAITING_BALANCE' && order.balanceAmount > 0)) && <InstallmentPayment key={order.status} auth={auth} order={order} onChanged={changed} />}
+    {notice && <p role="status" className={notice.ok ? 'form-success mt-6' : 'form-warning mt-6'}>{notice.text}</p>}
+    {admin && <TransitionForm key={order.status} auth={auth} order={order} onChanged={changed} />}
+    <section className="mt-8" aria-labelledby="custom-order-payments"><h2 id="custom-order-payments" className="display-title text-2xl">Pagamentos</h2>{order.payments.length ? <ul className="mt-4">{order.payments.map(payment => <li key={payment.id} className="payment-attempt"><div><strong className="text-sm">{payment.installment === 'DEPOSIT' ? 'Sinal' : 'Saldo'} · {payment.status === 'APPROVED' ? 'Aprovado' : 'Recusado'} · {payment.paymentMethod === 'PIX' ? 'Pix' : 'Cartão à vista'}</strong><p className="mt-2 text-xs text-stone-600">Tentativa #{payment.id} · {orderDate(payment.createdAt)}</p></div><span className="text-sm">{currency(payment.amount)}</span></li>)}</ul> : <p className="mt-4 text-sm text-stone-600">Nenhuma tentativa de pagamento registrada.</p>}</section>
     <section className="mt-8" aria-labelledby="custom-order-history"><h2 id="custom-order-history" className="display-title text-2xl">Histórico</h2><ol className="mt-4 grid gap-3">{order.history.map((entry, index) => <li key={index} className="admin-card"><p className="font-semibold">{entry.previousStatus ? `${customOrderStatus[entry.previousStatus] ?? entry.previousStatus} → ` : ''}{customOrderStatus[entry.newStatus] ?? entry.newStatus}</p><p className="mt-2 text-sm">{entry.reason}</p><p className="mt-2 text-xs text-stone-600">{orderDate(entry.createdAt)}{admin && entry.performedBy ? ` · ${entry.performedBy}` : ''}</p></li>)}</ol></section>
     <button className="text-link mt-6 py-3" onClick={resource.refresh}>Atualizar encomenda</button></>
 }

@@ -5,13 +5,14 @@ export interface ApprovalReview extends ApprovalRequest {
   quoteId: number; productionPrice: number; productionDays: number; shippingFee: number; total: number;
   depositPercentage: number; depositAmount: number; balanceAmount: number; validUntil: string; reviewHash: string
 }
+export interface CustomOrderPayment { id: number; customOrderId: number; installment: 'DEPOSIT' | 'BALANCE'; paymentMethod: 'PIX' | 'CARD'; status: 'APPROVED' | 'DECLINED'; amount: number; failureCode?: string; createdAt: string }
 export interface CustomOrderHistory { previousStatus?: string; newStatus: string; reason: string; performedBy?: string; createdAt: string }
 export interface CustomOrder {
   id: number; quoteId: number; revisionNumber: number; status: string; productType: string; specifications: string;
   fulfillmentMethod: Fulfillment; recipientName: string; deliveryZone?: Zone; deliveryAddress?: string;
   productionPrice: number; productionDays: number; shippingFee: number; total: number; depositPercentage: number;
-  depositAmount: number; balanceAmount: number; createdAt: string; customer?: { id: number; name: string; email: string };
-  history: CustomOrderHistory[]
+  depositAmount: number; balanceAmount: number; createdAt: string; productionStartedAt?: string; expectedReadyDate?: string;
+  customer?: { id: number; name: string; email: string }; history: CustomOrderHistory[]; payments: CustomOrderPayment[]; allowedTransitions?: string[]
 }
 export interface CustomOrderPage { items: CustomOrder[]; page: number; pageSize: number; hasNext: boolean }
 export interface Approval { order: CustomOrder; replayed: boolean }
@@ -46,3 +47,17 @@ export function savePendingApproval(userId: number, quoteId: string, request: Ap
   return pending
 }
 export function clearPendingApproval(userId: number, quoteId: string) { sessionStorage.removeItem(storageKey(userId, quoteId)) }
+export interface CustomOrderPaymentSubmission { payment: CustomOrderPayment; order: CustomOrder; replayed: boolean }
+export interface CustomOrderTransition { order: CustomOrder; replayed: boolean }
+export function operationKey(kind: 'payment' | 'transition', userId: number, orderId: number) {
+  const name = `casa.custom-order.${kind}.${userId}.${orderId}`
+  try {
+    let key = sessionStorage.getItem(name)
+    if (!key || !uuid.test(key)) { key = crypto.randomUUID(); sessionStorage.setItem(name, key) }
+    return key
+  } catch { throw new Error('Permita o armazenamento temporário do navegador para continuar com proteção contra duplicidade.') }
+}
+export function clearOperationKey(kind: 'payment' | 'transition', userId: number, orderId: number) {
+  try { sessionStorage.removeItem(`casa.custom-order.${kind}.${userId}.${orderId}`) } catch { return }
+}
+export const readyDate = (value: string) => new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${value}T12:00:00Z`))
