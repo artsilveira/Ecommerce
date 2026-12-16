@@ -1,7 +1,7 @@
 package br.com.casadasmolduras.repository;
 
 import br.com.casadasmolduras.config.*;
-import br.com.casadasmolduras.exception.CheckoutException;
+import br.com.casadasmolduras.exception.ApiException;
 import br.com.casadasmolduras.model.*;
 import com.google.gson.*;
 import com.google.gson.reflect.TypeToken;
@@ -46,7 +46,7 @@ public class ProposalRepository {
                     return new Publication(existing, true);
                 }
                 if (!Set.of("RECEIVED", "UNDER_REVIEW", "RESPONDED", "EXPIRED").contains(status))
-                    throw new CheckoutException(409, "QUOTE_CLOSED", "Esta solicitação não aceita novas propostas.");
+                    throw new ApiException(409, "QUOTE_CLOSED", "Esta solicitação não aceita novas propostas.");
                 if (latest(connection, quoteId) != request.expectedRevision()) throw changed();
                 long id;
                 try (var statement = connection.prepareStatement("""
@@ -234,14 +234,14 @@ public class ProposalRepository {
                 result.getBoolean("expired"));
     }
 
-    private static CheckoutException changed() {
-        return new CheckoutException(
+    private static ApiException changed() {
+        return new ApiException(
                 409,
                 "PROPOSAL_REVISION_CHANGED",
                 "Uma proposta já ocupa esta versão. Atualize o orçamento antes de elaborar outra resposta.");
     }
 
-    private static CheckoutException notFound() {
-        return new CheckoutException(404, "QUOTE_NOT_FOUND", "Solicitação de orçamento não encontrada.");
+    private static ApiException notFound() {
+        return new ApiException(404, "QUOTE_NOT_FOUND", "Solicitação de orçamento não encontrada.");
     }
 }

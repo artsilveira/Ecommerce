@@ -279,7 +279,7 @@ class InventoryHandlerTest {
             this.id = id;
             this.request = request;
             if (fail) throw new SQLException("SQL_SECRET", "08006");
-            if (conflict) throw new CheckoutException(409, "STOCK_RESERVED", "Unidades reservadas.");
+            if (conflict) throw new ApiException(409, "STOCK_RESERVED", "Unidades reservadas.");
             return new Adjustment(detail(), replay);
         }
 

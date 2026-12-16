@@ -1,7 +1,7 @@
 package br.com.casadasmolduras.repository;
 
 import br.com.casadasmolduras.config.DatabaseConnection;
-import br.com.casadasmolduras.exception.CheckoutException;
+import br.com.casadasmolduras.exception.ApiException;
 import br.com.casadasmolduras.model.*;
 import br.com.casadasmolduras.service.SupportHashes;
 import java.sql.*;
@@ -109,12 +109,12 @@ public class AdminOrderRepository {
                     }
                 }
                 if (!current.equals(request.expectedStatus()))
-                    throw new CheckoutException(
+                    throw new ApiException(
                             409,
                             "ORDER_STATUS_CHANGED",
                             "O pedido foi atualizado por outra operação. Confira a situação atual antes de continuar.");
                 if (!OrderTransitions.allowed(current, method).contains(request.newStatus()))
-                    throw new CheckoutException(
+                    throw new ApiException(
                             409,
                             "INVALID_ORDER_TRANSITION",
                             "Esta etapa não é permitida para a situação e o recebimento do pedido.");
@@ -123,7 +123,7 @@ public class AdminOrderRepository {
                     statement.setLong(1, orderId);
                     try (ResultSet result = statement.executeQuery()) {
                         if (!result.next())
-                            throw new CheckoutException(
+                            throw new ApiException(
                                     409,
                                     "ORDER_PAYMENT_REQUIRED",
                                     "O pedido precisa ter pagamento aprovado para avançar.");
@@ -172,7 +172,7 @@ public class AdminOrderRepository {
                                     || !Objects.equals(result.getString("previous_status"), request.expectedStatus())
                                     || !"CANCELLED".equals(result.getString("new_status"))
                                     || !Objects.equals(result.getString("reason"), request.reason()))
-                                throw new CheckoutException(
+                                throw new ApiException(
                                         409,
                                         "CANCELLATION_IDEMPOTENCY_CONFLICT",
                                         "Esta confirmação já está associada a outra operação de pedido.");
@@ -193,12 +193,12 @@ public class AdminOrderRepository {
                     }
                 }
                 if (!current.equals(request.expectedStatus()))
-                    throw new CheckoutException(
+                    throw new ApiException(
                             409,
                             "ORDER_STATUS_CHANGED",
                             "O pedido foi atualizado por outra operação. Confira a situação atual antes de continuar.");
                 if (!current.equals("CONFIRMED"))
-                    throw new CheckoutException(
+                    throw new ApiException(
                             409,
                             "ORDER_NOT_CANCELLABLE",
                             "Somente pedidos pagos que ainda não entraram em preparação podem ser cancelados diretamente. Nos demais casos, use uma solicitação de atendimento.");
@@ -234,7 +234,7 @@ public class AdminOrderRepository {
                     statement.setObject(3, key);
                     try (ResultSet result = statement.executeQuery()) {
                         if (!result.next())
-                            throw new CheckoutException(404, "TRANSITION_NOT_FOUND", "Atualização não encontrada.");
+                            throw new ApiException(404, "TRANSITION_NOT_FOUND", "Atualização não encontrada.");
                     }
                 }
                 lockRead(connection, orderId);
@@ -304,12 +304,12 @@ public class AdminOrderRepository {
         }
     }
 
-    private static CheckoutException notFound() {
-        return new CheckoutException(404, "ORDER_NOT_FOUND", "Pedido não encontrado.");
+    private static ApiException notFound() {
+        return new ApiException(404, "ORDER_NOT_FOUND", "Pedido não encontrado.");
     }
 
-    private static CheckoutException conflict() {
-        return new CheckoutException(
+    private static ApiException conflict() {
+        return new ApiException(
                 409,
                 "TRANSITION_IDEMPOTENCY_CONFLICT",
                 "Esta confirmação já está associada a outra atualização de pedido.");

@@ -3,7 +3,7 @@ package br.com.casadasmolduras.repository;
 import static org.junit.jupiter.api.Assertions.*;
 
 import br.com.casadasmolduras.config.CheckoutSettings;
-import br.com.casadasmolduras.exception.CheckoutException;
+import br.com.casadasmolduras.exception.ApiException;
 import br.com.casadasmolduras.model.*;
 import br.com.casadasmolduras.payment.SimulatedPaymentGateway;
 import java.math.BigDecimal;
@@ -117,7 +117,7 @@ class CheckoutRepositoryIntegrationTest {
     }
 
     static void business(String code, Action action) {
-        var error = assertThrows(CheckoutException.class, action::run);
+        var error = assertThrows(ApiException.class, action::run);
         assertEquals(code, error.code());
     }
 
@@ -174,7 +174,7 @@ class CheckoutRepositoryIntegrationTest {
                 } catch (ExecutionException exception) {
                     assertEquals(
                             "INSUFFICIENT_STOCK",
-                            assertInstanceOf(CheckoutException.class, exception.getCause())
+                            assertInstanceOf(ApiException.class, exception.getCause())
                                     .code());
                     refused++;
                 }
@@ -279,9 +279,9 @@ class CheckoutRepositoryIntegrationTest {
     @Test
     void customerCannotReadAnotherCustomersOrder() throws Exception {
         var order = buy(ana, variant(2), 1);
-        var error = assertThrows(CheckoutException.class, () -> orders.find(bruno, order.id()));
+        var error = assertThrows(ApiException.class, () -> orders.find(bruno, order.id()));
         assertEquals(404, error.status());
-        assertThrows(CheckoutException.class, () -> pay(bruno, order.id(), "APPROVED"));
+        assertThrows(ApiException.class, () -> pay(bruno, order.id(), "APPROVED"));
         assertEquals("PENDING_PAYMENT", orders.find(ana, order.id()).status());
     }
 }

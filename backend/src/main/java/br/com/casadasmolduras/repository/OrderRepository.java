@@ -2,7 +2,7 @@ package br.com.casadasmolduras.repository;
 
 import br.com.casadasmolduras.config.CheckoutSettings;
 import br.com.casadasmolduras.config.DatabaseConnection;
-import br.com.casadasmolduras.exception.CheckoutException;
+import br.com.casadasmolduras.exception.ApiException;
 import br.com.casadasmolduras.model.CheckoutRequest;
 import br.com.casadasmolduras.model.CheckoutReview;
 import br.com.casadasmolduras.model.OrderDetail;
@@ -57,7 +57,7 @@ public class OrderRepository {
                     if (!result.getBoolean("active")) throw unavailable();
                     int quantity = quantities.get(result.getLong("id"));
                     if (result.getInt("available") < quantity)
-                        throw new CheckoutException(
+                        throw new ApiException(
                                 409, "INSUFFICIENT_STOCK", "Estoque insuficiente. Revise as quantidades no carrinho.");
                     BigDecimal price = result.getBigDecimal("price").setScale(2);
                     lines.add(new OrderLine(
@@ -80,8 +80,7 @@ public class OrderRepository {
         BigDecimal shippingFee = settings.shippingFee(request.fulfillmentMethod(), request.deliveryZone());
         BigDecimal total = subtotal.add(shippingFee);
         if (total.compareTo(new BigDecimal("9999999999.99")) > 0)
-            throw new CheckoutException(
-                    400, "ORDER_LIMIT_EXCEEDED", "O total ultrapassa o limite permitido por pedido.");
+            throw new ApiException(400, "ORDER_LIMIT_EXCEEDED", "O total ultrapassa o limite permitido por pedido.");
         return new CheckoutReview(
                 lines,
                 request.fulfillmentMethod(),
@@ -108,7 +107,7 @@ public class OrderRepository {
                     try (ResultSet result = statement.executeQuery()) {
                         if (result.next()) {
                             if (!requestHash.equals(result.getString("request_hash")))
-                                throw new CheckoutException(
+                                throw new ApiException(
                                         409,
                                         "IDEMPOTENCY_CONFLICT",
                                         "Esta confirmação já está associada a outro conteúdo de pedido.");
@@ -121,7 +120,7 @@ public class OrderRepository {
                 ensurePendingLimit(connection, userId);
                 CheckoutReview review = review(connection, userId, request, true);
                 if (!review.reviewHash().equals(reviewHash))
-                    throw new CheckoutException(
+                    throw new ApiException(
                             409,
                             "CHECKOUT_CHANGED",
                             "As condições do pedido mudaram. Revise novamente antes de confirmar.");
@@ -169,7 +168,7 @@ public class OrderRepository {
                         statement.setLong(2, line.variantId());
                         statement.setInt(3, line.quantity());
                         if (statement.executeUpdate() != 1)
-                            throw new CheckoutException(409, "INSUFFICIENT_STOCK", "Estoque insuficiente.");
+                            throw new ApiException(409, "INSUFFICIENT_STOCK", "Estoque insuficiente.");
                     }
                     movement(
                             connection,
@@ -257,7 +256,7 @@ public class OrderRepository {
                 }
                 if (!status.equals("CANCELLED")) {
                     if (!status.equals("PENDING_PAYMENT"))
-                        throw new CheckoutException(
+                        throw new ApiException(
                                 409, "ORDER_NOT_CANCELLABLE", "Este pedido não permite cancelamento direto.");
                     release(connection, orderId, userId, "CANCELLED", "Pedido cancelado pelo cliente.");
                 }
@@ -427,7 +426,7 @@ public class OrderRepository {
             try (ResultSet result = statement.executeQuery()) {
                 result.next();
                 if (result.getInt(1) >= MAX_PENDING_ORDERS)
-                    throw new CheckoutException(
+                    throw new ApiException(
                             409,
                             "PENDING_ORDERS_LIMIT",
                             "Você já tem " + MAX_PENDING_ORDERS
@@ -452,11 +451,11 @@ public class OrderRepository {
         }
     }
 
-    private static CheckoutException notFound() {
-        return new CheckoutException(404, "ORDER_NOT_FOUND", "Pedido não encontrado.");
+    private static ApiException notFound() {
+        return new ApiException(404, "ORDER_NOT_FOUND", "Pedido não encontrado.");
     }
 
-    private static CheckoutException unavailable() {
-        return new CheckoutException(409, "ITEM_UNAVAILABLE", "Produto ou variação indisponível. Revise o carrinho.");
+    private static ApiException unavailable() {
+        return new ApiException(409, "ITEM_UNAVAILABLE", "Produto ou variação indisponível. Revise o carrinho.");
     }
 }

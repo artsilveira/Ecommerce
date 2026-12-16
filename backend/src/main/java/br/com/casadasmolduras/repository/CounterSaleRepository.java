@@ -1,7 +1,7 @@
 package br.com.casadasmolduras.repository;
 
 import br.com.casadasmolduras.config.DatabaseConnection;
-import br.com.casadasmolduras.exception.CheckoutException;
+import br.com.casadasmolduras.exception.ApiException;
 import br.com.casadasmolduras.model.CounterSale;
 import br.com.casadasmolduras.model.CounterSaleRequest;
 import br.com.casadasmolduras.service.CounterSaleHashes;
@@ -60,7 +60,7 @@ public class CounterSaleRepository {
                 for (CounterSaleRequest.Item item : request.items()) {
                     Stock variant = stock.get(item.variantId());
                     if (variant.available() < item.quantity())
-                        throw new CheckoutException(
+                        throw new ApiException(
                                 409,
                                 "INSUFFICIENT_STOCK",
                                 "Estoque insuficiente para " + variant.sku() + ": " + Math.max(variant.available(), 0)
@@ -68,10 +68,10 @@ public class CounterSaleRepository {
                     total = total.add(variant.price().multiply(BigDecimal.valueOf(item.quantity())));
                 }
                 if (total.compareTo(new BigDecimal("9999999999.99")) > 0)
-                    throw new CheckoutException(
+                    throw new ApiException(
                             400, "COUNTER_SALE_LIMIT_EXCEEDED", "O total ultrapassa o limite permitido por venda.");
                 if (total.compareTo(request.expectedTotal()) != 0)
-                    throw new CheckoutException(
+                    throw new ApiException(
                             409,
                             "COUNTER_SALE_PRICE_CHANGED",
                             "Os preços mudaram desde a montagem da venda. Total atual: "
@@ -223,7 +223,7 @@ public class CounterSaleRepository {
             }
         }
         if (stock.size() != items.size())
-            throw new CheckoutException(
+            throw new ApiException(
                     404,
                     "VARIANT_NOT_FOUND",
                     "Uma das variações não foi encontrada. Atualize a busca e monte a venda novamente.");
@@ -294,12 +294,12 @@ public class CounterSaleRepository {
         return result.getObject("created_at", OffsetDateTime.class).toInstant().toString();
     }
 
-    private static CheckoutException notFound() {
-        return new CheckoutException(404, "COUNTER_SALE_NOT_FOUND", "Venda de balcão não encontrada.");
+    private static ApiException notFound() {
+        return new ApiException(404, "COUNTER_SALE_NOT_FOUND", "Venda de balcão não encontrada.");
     }
 
-    private static CheckoutException conflict() {
-        return new CheckoutException(
+    private static ApiException conflict() {
+        return new ApiException(
                 409, "COUNTER_SALE_IDEMPOTENCY_CONFLICT", "Esta confirmação já está associada a outra venda.");
     }
 }

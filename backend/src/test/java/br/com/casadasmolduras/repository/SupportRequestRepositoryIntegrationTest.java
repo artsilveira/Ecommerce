@@ -3,7 +3,7 @@ package br.com.casadasmolduras.repository;
 import static org.junit.jupiter.api.Assertions.*;
 
 import br.com.casadasmolduras.config.*;
-import br.com.casadasmolduras.exception.CheckoutException;
+import br.com.casadasmolduras.exception.ApiException;
 import br.com.casadasmolduras.model.*;
 import br.com.casadasmolduras.payment.SimulatedPaymentGateway;
 import java.math.BigDecimal;
@@ -198,7 +198,7 @@ class SupportRequestRepositoryIntegrationTest {
     }
 
     static void business(String code, Action action) {
-        var error = assertThrows(CheckoutException.class, action::run);
+        var error = assertThrows(ApiException.class, action::run);
         assertEquals(code, error.code());
     }
 
@@ -401,7 +401,7 @@ class SupportRequestRepositoryIntegrationTest {
                     try {
                         support.decide(actor, request, UUID.randomUUID(), refund("OPEN", true));
                         return "DONE";
-                    } catch (CheckoutException e) {
+                    } catch (ApiException e) {
                         return e.code();
                     }
                 }));

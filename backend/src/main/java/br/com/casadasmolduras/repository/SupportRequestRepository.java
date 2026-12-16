@@ -1,7 +1,7 @@
 package br.com.casadasmolduras.repository;
 
 import br.com.casadasmolduras.config.DatabaseConnection;
-import br.com.casadasmolduras.exception.CheckoutException;
+import br.com.casadasmolduras.exception.ApiException;
 import br.com.casadasmolduras.model.*;
 import br.com.casadasmolduras.service.SupportHashes;
 import java.math.BigDecimal;
@@ -36,7 +36,7 @@ public class SupportRequestRepository {
                     try (ResultSet result = statement.executeQuery()) {
                         if (result.next()) {
                             if (!hash.equals(result.getString("request_hash")))
-                                throw new CheckoutException(
+                                throw new ApiException(
                                         409,
                                         "IDEMPOTENCY_CONFLICT",
                                         "Esta confirmação já está associada a outra solicitação.");
@@ -55,7 +55,7 @@ public class SupportRequestRepository {
                         statement.setLong(2, userId);
                         try (ResultSet result = statement.executeQuery()) {
                             if (!result.next())
-                                throw new CheckoutException(404, "ORDER_NOT_FOUND", "Pedido não encontrado.");
+                                throw new ApiException(404, "ORDER_NOT_FOUND", "Pedido não encontrado.");
                             status = result.getString(1);
                         }
                     }
@@ -72,13 +72,13 @@ public class SupportRequestRepository {
                         statement.setLong(2, userId);
                         try (ResultSet result = statement.executeQuery()) {
                             if (!result.next())
-                                throw new CheckoutException(404, "CUSTOM_ORDER_NOT_FOUND", "Encomenda não encontrada.");
+                                throw new ApiException(404, "CUSTOM_ORDER_NOT_FOUND", "Encomenda não encontrada.");
                             status = result.getString(1);
                         }
                     }
                     refusal = SupportRules.customOrderRefusal(submission.requestType(), status);
                 }
-                if (refusal != null) throw new CheckoutException(409, "SUPPORT_REQUEST_NOT_ALLOWED", refusal);
+                if (refusal != null) throw new ApiException(409, "SUPPORT_REQUEST_NOT_ALLOWED", refusal);
                 try (PreparedStatement statement =
                         connection.prepareStatement("SELECT id FROM public.support_requests WHERE "
                                 + (submission.orderId() != null ? "order_id" : "custom_order_id")
@@ -87,7 +87,7 @@ public class SupportRequestRepository {
                             1, submission.orderId() != null ? submission.orderId() : submission.customOrderId());
                     try (ResultSet result = statement.executeQuery()) {
                         if (result.next())
-                            throw new CheckoutException(
+                            throw new ApiException(
                                     409,
                                     "SUPPORT_REQUEST_ALREADY_OPEN",
                                     "Já existe uma solicitação em andamento para este item. Acompanhe a solicitação #"
@@ -227,7 +227,7 @@ public class SupportRequestRepository {
                     try (ResultSet result = statement.executeQuery()) {
                         if (result.next()) {
                             if (result.getLong("id") != id || !hash.equals(result.getString("decision_hash")))
-                                throw new CheckoutException(
+                                throw new ApiException(
                                         409,
                                         "DECISION_IDEMPOTENCY_CONFLICT",
                                         "Esta confirmação já está associada a outra decisão.");
@@ -240,7 +240,7 @@ public class SupportRequestRepository {
                 Locked locked = lockRequest(connection, id);
                 if (!locked.status().equals(decision.expectedStatus())) {
                     if (Set.of("RESOLVED", "REJECTED").contains(locked.status())) throw closed();
-                    throw new CheckoutException(
+                    throw new ApiException(
                             409,
                             "SUPPORT_REQUEST_STATUS_CHANGED",
                             "A solicitação foi atualizada por outra operação. Confira a situação atual antes de continuar.");
@@ -249,7 +249,7 @@ public class SupportRequestRepository {
                     String reason = "Solicitação de atendimento #" + id + ": " + decision.resolution();
                     if (locked.orderId() != null) {
                         if (decision.restock() && locked.type().equals("DAMAGE"))
-                            throw new CheckoutException(
+                            throw new ApiException(
                                     409,
                                     "RESTOCK_NOT_ALLOWED",
                                     "Peças avariadas não voltam automaticamente ao estoque vendável.");
@@ -274,7 +274,7 @@ public class SupportRequestRepository {
                                 decision.restock());
                     } else {
                         if (decision.restock())
-                            throw new CheckoutException(
+                            throw new ApiException(
                                     409, "RESTOCK_NOT_ALLOWED", "Encomendas não utilizam o estoque de peças prontas.");
                         String status;
                         try (PreparedStatement statement = connection.prepareStatement(
@@ -324,7 +324,7 @@ public class SupportRequestRepository {
                     statement.setObject(3, key);
                     try (ResultSet result = statement.executeQuery()) {
                         if (!result.next())
-                            throw new CheckoutException(404, "DECISION_NOT_FOUND", "Decisão não encontrada.");
+                            throw new ApiException(404, "DECISION_NOT_FOUND", "Decisão não encontrada.");
                     }
                 }
                 SupportRequest request = detail(connection, null, id);
@@ -444,11 +444,11 @@ public class SupportRequestRepository {
         }
     }
 
-    private static CheckoutException closed() {
-        return new CheckoutException(409, "SUPPORT_REQUEST_CLOSED", "Esta solicitação já foi encerrada.");
+    private static ApiException closed() {
+        return new ApiException(409, "SUPPORT_REQUEST_CLOSED", "Esta solicitação já foi encerrada.");
     }
 
-    private static CheckoutException notFound() {
-        return new CheckoutException(404, "SUPPORT_REQUEST_NOT_FOUND", "Solicitação de atendimento não encontrada.");
+    private static ApiException notFound() {
+        return new ApiException(404, "SUPPORT_REQUEST_NOT_FOUND", "Solicitação de atendimento não encontrada.");
     }
 }

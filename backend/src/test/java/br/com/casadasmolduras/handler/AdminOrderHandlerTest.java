@@ -341,7 +341,7 @@ class AdminOrderHandlerTest {
             this.orderId = orderId;
             this.request = request;
             if (fail) throw new SQLException("SQL_SECRET", "08006");
-            if (conflict) throw new CheckoutException(409, "ORDER_STATUS_CHANGED", "Pedido atualizado.");
+            if (conflict) throw new ApiException(409, "ORDER_STATUS_CHANGED", "Pedido atualizado.");
             return new Transition(detail(), replay);
         }
 

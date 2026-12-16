@@ -1,8 +1,8 @@
 package br.com.casadasmolduras.handler;
 
 import br.com.casadasmolduras.config.CheckoutSettings;
+import br.com.casadasmolduras.exception.ApiException;
 import br.com.casadasmolduras.exception.AuthenticationException;
-import br.com.casadasmolduras.exception.CheckoutException;
 import br.com.casadasmolduras.exception.ForbiddenRequestException;
 import br.com.casadasmolduras.http.CheckoutJson;
 import br.com.casadasmolduras.http.JsonResponse;
@@ -43,7 +43,7 @@ public class OrderHandler implements HttpHandler {
                 error(exchange, 401, "UNAUTHORIZED", "Entre na sua conta para continuar.");
             } catch (ForbiddenRequestException exception) {
                 error(exchange, 403, "FORBIDDEN", "Origem ou token CSRF inválido. Atualize sua sessão.");
-            } catch (CheckoutException exception) {
+            } catch (ApiException exception) {
                 error(exchange, exception.status(), exception.code(), exception.getMessage());
             } catch (SQLException exception) {
                 LOGGER.log(Level.SEVERE, "Falha em pedido. SQLState: {0}", exception.getSQLState());
@@ -70,7 +70,7 @@ public class OrderHandler implements HttpHandler {
         String path = exchange.getRequestURI().getPath();
         if (exchange.getRequestURI().getRawQuery() != null
                 && !exchange.getRequestURI().getRawQuery().isEmpty())
-            throw new CheckoutException(400, "INVALID_QUERY", "Pedidos não aceitam parâmetros na URL nesta versão.");
+            throw new ApiException(400, "INVALID_QUERY", "Pedidos não aceitam parâmetros na URL nesta versão.");
         if (path.equals("/api/checkout/options")) {
             method(exchange, "GET");
             JsonResponse.send(
@@ -102,8 +102,7 @@ public class OrderHandler implements HttpHandler {
             long userId = guard.requireUser(exchange, true).id();
             List<String> keys = exchange.getRequestHeaders().getOrDefault("Idempotency-Key", List.of());
             if (keys.size() != 1)
-                throw new CheckoutException(
-                        400, "INVALID_IDEMPOTENCY_KEY", "Informe uma chave UUID em Idempotency-Key.");
+                throw new ApiException(400, "INVALID_IDEMPOTENCY_KEY", "Informe uma chave UUID em Idempotency-Key.");
             UUID key = uuid(keys.getFirst());
             var body = parse(exchange, true);
             var result = orders.create(userId, body.request(), body.reviewHash(), key);
@@ -129,7 +128,7 @@ public class OrderHandler implements HttpHandler {
                 if (!segments[3].matches("[1-9][0-9]*")) throw new NumberFormatException();
                 id = Long.parseLong(segments[3]);
             } catch (NumberFormatException exception) {
-                throw new CheckoutException(400, "INVALID_ORDER_ID", "Identificador de pedido inválido.");
+                throw new ApiException(400, "INVALID_ORDER_ID", "Identificador de pedido inválido.");
             }
             method(exchange, "GET");
             long userId = guard.requireUser(exchange, false).id();
@@ -144,17 +143,17 @@ public class OrderHandler implements HttpHandler {
                 if (!segments[3].matches("[1-9][0-9]*")) throw new NumberFormatException();
                 id = Long.parseLong(segments[3]);
             } catch (NumberFormatException exception) {
-                throw new CheckoutException(400, "INVALID_ORDER_ID", "Identificador de pedido inválido.");
+                throw new ApiException(400, "INVALID_ORDER_ID", "Identificador de pedido inválido.");
             }
             boolean cancel = segments.length == 5;
             method(exchange, cancel ? "POST" : "GET");
             long userId = guard.requireUser(exchange, cancel).id();
             if (cancel && exchange.getRequestBody().readNBytes(1).length != 0)
-                throw new CheckoutException(400, "INVALID_REQUEST", "Cancelamento não aceita corpo.");
+                throw new ApiException(400, "INVALID_REQUEST", "Cancelamento não aceita corpo.");
             JsonResponse.send(exchange, 200, cancel ? orders.cancel(userId, id) : orders.find(userId, id));
             return;
         }
-        throw new CheckoutException(404, "NOT_FOUND", "Recurso não encontrado.");
+        throw new ApiException(404, "NOT_FOUND", "Recurso não encontrado.");
     }
 
     private static void method(HttpExchange exchange, String allowed) {
@@ -164,23 +163,23 @@ public class OrderHandler implements HttpHandler {
                 : exchange.getRequestMethod().equals(allowed);
         if (!valid) {
             exchange.getResponseHeaders().set("Allow", allowed);
-            throw new CheckoutException(405, "METHOD_NOT_ALLOWED", "Método não permitido.");
+            throw new ApiException(405, "METHOD_NOT_ALLOWED", "Método não permitido.");
         }
     }
 
     private static UUID uuid(String value) {
         if (value == null
                 || !value.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))
-            throw new CheckoutException(400, "INVALID_IDEMPOTENCY_KEY", "Chave UUID inválida.");
+            throw new ApiException(400, "INVALID_IDEMPOTENCY_KEY", "Chave UUID inválida.");
         return UUID.fromString(value);
     }
 
     private static CheckoutJson.Parsed parse(HttpExchange exchange, boolean creation) throws IOException {
         String type = exchange.getRequestHeaders().getFirst("Content-Type");
         if (type == null || !type.split(";", 2)[0].strip().equalsIgnoreCase("application/json"))
-            throw new CheckoutException(415, "UNSUPPORTED_MEDIA_TYPE", "Envie application/json em UTF-8.");
+            throw new ApiException(415, "UNSUPPORTED_MEDIA_TYPE", "Envie application/json em UTF-8.");
         byte[] bytes = exchange.getRequestBody().readNBytes(32769);
-        if (bytes.length > 32768) throw new CheckoutException(413, "PAYLOAD_TOO_LARGE", "Corpo excede 32 KiB.");
+        if (bytes.length > 32768) throw new ApiException(413, "PAYLOAD_TOO_LARGE", "Corpo excede 32 KiB.");
         try {
             String json = StandardCharsets.UTF_8
                     .newDecoder()
@@ -190,7 +189,7 @@ public class OrderHandler implements HttpHandler {
                     .toString();
             return CheckoutJson.parse(json, creation);
         } catch (IOException | IllegalArgumentException | IllegalStateException exception) {
-            throw new CheckoutException(
+            throw new ApiException(
                     400,
                     "INVALID_CHECKOUT",
                     "Informe itens únicos, quantidades inteiras de 1 a 99, destinatário e modalidade válidos. Entrega exige endereço e zona atendida.");

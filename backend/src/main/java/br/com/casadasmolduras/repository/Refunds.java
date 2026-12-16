@@ -1,6 +1,6 @@
 package br.com.casadasmolduras.repository;
 
-import br.com.casadasmolduras.exception.CheckoutException;
+import br.com.casadasmolduras.exception.ApiException;
 import br.com.casadasmolduras.model.Refund;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -253,7 +253,7 @@ final class Refunds {
         }
     }
 
-    private static CheckoutException nothingToRefund() {
-        return new CheckoutException(409, "NOTHING_TO_REFUND", "Não há pagamento aprovado pendente de reembolso.");
+    private static ApiException nothingToRefund() {
+        return new ApiException(409, "NOTHING_TO_REFUND", "Não há pagamento aprovado pendente de reembolso.");
     }
 }

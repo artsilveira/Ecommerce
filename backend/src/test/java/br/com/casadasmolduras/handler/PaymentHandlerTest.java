@@ -242,7 +242,7 @@ class PaymentHandlerTest {
         @Override
         public Submission simulate(long user, long order, UUID key, PaymentRequest request) throws SQLException {
             if (fail) throw new SQLException("SQL_SECRET", "08006");
-            if (conflict) throw new CheckoutException(409, "ORDER_EXPIRED", "A reserva expirou.");
+            if (conflict) throw new ApiException(409, "ORDER_EXPIRED", "A reserva expirou.");
             this.userId = user;
             this.orderId = order;
             this.request = request;

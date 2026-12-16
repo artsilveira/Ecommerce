@@ -304,7 +304,7 @@ class QuoteHandlerTest {
             scope = user;
             this.request = request;
             if (fail) throw new SQLException("SQL_SECRET", "08006");
-            if (conflict) throw new CheckoutException(409, "QUOTE_IDEMPOTENCY_CONFLICT", "Confirmação divergente.");
+            if (conflict) throw new ApiException(409, "QUOTE_IDEMPOTENCY_CONFLICT", "Confirmação divergente.");
             return new Creation(quote(), replay);
         }
 
@@ -312,7 +312,7 @@ class QuoteHandlerTest {
         public QuoteDetail find(Long user, long id) {
             calls++;
             scope = user;
-            if (missing) throw new CheckoutException(404, "QUOTE_NOT_FOUND", "Não encontrada.");
+            if (missing) throw new ApiException(404, "QUOTE_NOT_FOUND", "Não encontrada.");
             return quote();
         }
 

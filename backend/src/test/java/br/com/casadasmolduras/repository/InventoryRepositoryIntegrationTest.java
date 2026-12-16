@@ -3,7 +3,7 @@ package br.com.casadasmolduras.repository;
 import static org.junit.jupiter.api.Assertions.*;
 
 import br.com.casadasmolduras.config.CheckoutSettings;
-import br.com.casadasmolduras.exception.CheckoutException;
+import br.com.casadasmolduras.exception.ApiException;
 import br.com.casadasmolduras.model.*;
 import java.math.BigDecimal;
 import java.sql.*;
@@ -85,7 +85,7 @@ class InventoryRepositoryIntegrationTest {
     }
 
     static void business(String code, Action action) throws Exception {
-        CheckoutException exception = assertThrows(CheckoutException.class, action::run);
+        ApiException exception = assertThrows(ApiException.class, action::run);
         assertEquals(code, exception.code());
     }
 
@@ -174,7 +174,7 @@ class InventoryRepositoryIntegrationTest {
                         inventory.adjust(
                                 actor, id, UUID.randomUUID(), new StockAdjustmentRequest(-2, "Concurrent removal"));
                         return "OK";
-                    } catch (CheckoutException exception) {
+                    } catch (ApiException exception) {
                         return exception.code();
                     }
                 }));
@@ -200,7 +200,7 @@ class InventoryRepositoryIntegrationTest {
                 try {
                     orders.create(actor, request, hash, UUID.randomUUID());
                     return true;
-                } catch (CheckoutException e) {
+                } catch (ApiException e) {
                     return false;
                 }
             });
@@ -213,7 +213,7 @@ class InventoryRepositoryIntegrationTest {
                             UUID.randomUUID(),
                             new StockAdjustmentRequest(-1, "Concurrent physical removal"));
                     return true;
-                } catch (CheckoutException e) {
+                } catch (ApiException e) {
                     return false;
                 }
             });

@@ -252,7 +252,7 @@ class ProposalHandlerTest {
             this.actor = actor;
             this.request = request;
             if (fail) throw new SQLException("SQL_SECRET", "08006");
-            if (conflict) throw new CheckoutException(409, "PROPOSAL_REVISION_CHANGED", "Versão alterada.");
+            if (conflict) throw new ApiException(409, "PROPOSAL_REVISION_CHANGED", "Versão alterada.");
             return new Publication(proposal(), replay);
         }
 

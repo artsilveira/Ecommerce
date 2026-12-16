@@ -486,7 +486,7 @@ class CustomOrderHandlerTest {
             user = userId;
             quote = quoteId;
             this.request = request;
-            if (conflict) throw new CheckoutException(409, "PROPOSAL_EXPIRED", "Validade encerrada.");
+            if (conflict) throw new ApiException(409, "PROPOSAL_EXPIRED", "Validade encerrada.");
             return new ApprovalReview(
                     quoteId,
                     2,

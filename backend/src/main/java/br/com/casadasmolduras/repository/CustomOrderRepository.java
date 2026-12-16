@@ -2,7 +2,7 @@ package br.com.casadasmolduras.repository;
 
 import br.com.casadasmolduras.config.CheckoutSettings;
 import br.com.casadasmolduras.config.DatabaseConnection;
-import br.com.casadasmolduras.exception.CheckoutException;
+import br.com.casadasmolduras.exception.ApiException;
 import br.com.casadasmolduras.model.*;
 import br.com.casadasmolduras.service.CustomOrderHashes;
 import java.math.BigDecimal;
@@ -81,11 +81,11 @@ public class CustomOrderRepository {
             }
         }
         if (status.equals("APPROVED"))
-            throw new CheckoutException(
+            throw new ApiException(
                     409, "QUOTE_ALREADY_APPROVED", "Esta proposta já foi aprovada e possui uma encomenda.");
         if (status.equals("EXPIRED")) throw expired();
         if (!status.equals("RESPONDED"))
-            throw new CheckoutException(
+            throw new ApiException(
                     409, "QUOTE_NOT_APPROVABLE", "Esta solicitação não possui proposta disponível para aprovação.");
         try (PreparedStatement statement = connection.prepareStatement("""
             SELECT id, revision_number, production_price, production_days, deposit_percentage, valid_until,
@@ -95,12 +95,12 @@ public class CustomOrderRepository {
             statement.setLong(1, quoteId);
             try (ResultSet result = statement.executeQuery()) {
                 if (!result.next())
-                    throw new CheckoutException(
+                    throw new ApiException(
                             409,
                             "QUOTE_NOT_APPROVABLE",
                             "Esta solicitação não possui proposta disponível para aprovação.");
                 if (result.getInt("revision_number") != request.revisionNumber())
-                    throw new CheckoutException(
+                    throw new ApiException(
                             409,
                             "PROPOSAL_REVISION_CHANGED",
                             "A proposta foi atualizada. Consulte a versão vigente antes de aprovar.");
@@ -115,7 +115,7 @@ public class CustomOrderRepository {
                 BigDecimal fee = settings.shippingFee(request.fulfillmentMethod(), request.deliveryZone());
                 BigDecimal total = price.add(fee);
                 if (total.compareTo(LIMIT) > 0)
-                    throw new CheckoutException(
+                    throw new ApiException(
                             400, "ORDER_LIMIT_EXCEEDED", "O total ultrapassa o limite permitido por encomenda.");
                 BigDecimal[] parts = split(total, percentage);
                 long revisionId = result.getLong("id");
@@ -156,12 +156,12 @@ public class CustomOrderRepository {
                     try (ResultSet result = statement.executeQuery()) {
                         if (result.next()) {
                             if (result.getLong("user_id") != userId)
-                                throw new CheckoutException(
+                                throw new ApiException(
                                         409,
                                         "IDEMPOTENCY_CONFLICT",
                                         "Esta confirmação já está associada a outra aprovação.");
                             if (!requestHash.equals(result.getString("request_hash")))
-                                throw new CheckoutException(
+                                throw new ApiException(
                                         409,
                                         "IDEMPOTENCY_CONFLICT",
                                         "Esta confirmação já está associada a outra aprovação.");
@@ -174,7 +174,7 @@ public class CustomOrderRepository {
                 Terms terms = terms(connection, userId, quoteId, request, true);
                 ApprovalReview review = terms.review();
                 if (!review.reviewHash().equals(reviewHash))
-                    throw new CheckoutException(
+                    throw new ApiException(
                             409,
                             "APPROVAL_CHANGED",
                             "As condições da encomenda mudaram. Revise novamente antes de aprovar.");
@@ -342,7 +342,7 @@ public class CustomOrderRepository {
                 }
                 if (!status.equals("CANCELLED")) {
                     if (!status.equals("AWAITING_DEPOSIT"))
-                        throw new CheckoutException(
+                        throw new ApiException(
                                 409,
                                 "CUSTOM_ORDER_NOT_CANCELLABLE",
                                 "Depois do pagamento do sinal, o cancelamento é analisado pelo atendimento.");
@@ -387,7 +387,7 @@ public class CustomOrderRepository {
                                     || !Objects.equals(result.getString("previous_status"), request.expectedStatus())
                                     || !Objects.equals(result.getString("new_status"), request.newStatus())
                                     || !Objects.equals(result.getString("reason"), request.reason()))
-                                throw new CheckoutException(
+                                throw new ApiException(
                                         409,
                                         "TRANSITION_IDEMPOTENCY_CONFLICT",
                                         "Esta confirmação já está associada a outra atualização de encomenda.");
@@ -411,18 +411,18 @@ public class CustomOrderRepository {
                     }
                 }
                 if (!current.equals(request.expectedStatus()))
-                    throw new CheckoutException(
+                    throw new ApiException(
                             409,
                             "CUSTOM_ORDER_STATUS_CHANGED",
                             "A encomenda foi atualizada por outra operação. Confira a situação atual antes de continuar.");
                 if (!CustomOrderTransitions.allowed(current, method, balance).contains(request.newStatus()))
-                    throw new CheckoutException(
+                    throw new ApiException(
                             409,
                             "INVALID_CUSTOM_ORDER_TRANSITION",
                             "Esta etapa não é permitida para a situação e o recebimento da encomenda.");
                 boolean cancellation = request.newStatus().equals("CANCELLED");
                 if (!cancellation && !approved(connection, orderId, "DEPOSIT", deposit))
-                    throw new CheckoutException(
+                    throw new ApiException(
                             409,
                             "CUSTOM_ORDER_PAYMENT_REQUIRED",
                             "A encomenda precisa ter o sinal aprovado para avançar.");
@@ -430,7 +430,7 @@ public class CustomOrderRepository {
                         && !current.equals("IN_PRODUCTION")
                         && balance.signum() > 0
                         && !approved(connection, orderId, "BALANCE", balance))
-                    throw new CheckoutException(
+                    throw new ApiException(
                             409,
                             "CUSTOM_ORDER_PAYMENT_REQUIRED",
                             "A encomenda precisa ter o saldo aprovado para avançar.");
@@ -473,7 +473,7 @@ public class CustomOrderRepository {
                     statement.setObject(3, key);
                     try (ResultSet result = statement.executeQuery()) {
                         if (!result.next())
-                            throw new CheckoutException(404, "TRANSITION_NOT_FOUND", "Atualização não encontrada.");
+                            throw new ApiException(404, "TRANSITION_NOT_FOUND", "Atualização não encontrada.");
                     }
                 }
                 CustomOrder current = detail(connection, null, orderId);
@@ -641,16 +641,16 @@ public class CustomOrderRepository {
         }
     }
 
-    private static CheckoutException expired() {
-        return new CheckoutException(
+    private static ApiException expired() {
+        return new ApiException(
                 409, "PROPOSAL_EXPIRED", "A validade desta proposta terminou. Solicite uma nova versão à loja.");
     }
 
-    private static CheckoutException quoteNotFound() {
-        return new CheckoutException(404, "QUOTE_NOT_FOUND", "Solicitação de orçamento não encontrada.");
+    private static ApiException quoteNotFound() {
+        return new ApiException(404, "QUOTE_NOT_FOUND", "Solicitação de orçamento não encontrada.");
     }
 
-    private static CheckoutException notFound() {
-        return new CheckoutException(404, "CUSTOM_ORDER_NOT_FOUND", "Encomenda não encontrada.");
+    private static ApiException notFound() {
+        return new ApiException(404, "CUSTOM_ORDER_NOT_FOUND", "Encomenda não encontrada.");
     }
 }

@@ -36,7 +36,7 @@ public class InventoryHandler implements HttpHandler {
                 error(exchange, 401, "UNAUTHORIZED", "Entre na sua conta para continuar.");
             } catch (ForbiddenRequestException exception) {
                 error(exchange, 403, "FORBIDDEN", "Origem ou token CSRF inválido. Atualize sua sessão.");
-            } catch (CheckoutException exception) {
+            } catch (ApiException exception) {
                 error(exchange, exception.status(), exception.code(), exception.getMessage());
             } catch (SQLException exception) {
                 LOGGER.log(Level.SEVERE, "Falha na gestão de estoque. SQLState: {0}", exception.getSQLState());
@@ -73,8 +73,7 @@ public class InventoryHandler implements HttpHandler {
         }
         if (exchange.getRequestURI().getRawQuery() != null
                 && !exchange.getRequestURI().getRawQuery().isEmpty())
-            throw new CheckoutException(
-                    400, "INVALID_INVENTORY_QUERY", "Detalhes e ajustes não aceitam parâmetros na URL.");
+            throw new ApiException(400, "INVALID_INVENTORY_QUERY", "Detalhes e ajustes não aceitam parâmetros na URL.");
         String[] parts = path.split("/", -1);
         if (parts.length < 5 || !path.startsWith(PATH + "/")) throw notFound();
         boolean adjustment = parts.length == 6 && parts[5].equals("adjustments");
@@ -85,7 +84,7 @@ public class InventoryHandler implements HttpHandler {
             if (!parts[4].matches("[1-9][0-9]*")) throw new NumberFormatException();
             variantId = Long.parseLong(parts[4]);
         } catch (NumberFormatException exception) {
-            throw new CheckoutException(400, "INVALID_VARIANT_ID", "Identificador de variação inválido.");
+            throw new ApiException(400, "INVALID_VARIANT_ID", "Identificador de variação inválido.");
         }
         method(exchange, adjustment ? "POST" : "GET");
         if (adjustment) {
@@ -116,7 +115,7 @@ public class InventoryHandler implements HttpHandler {
                 throw new IllegalArgumentException();
             return new InventoryFilter(Integer.parseInt(page), fields.get("q"), low.equals("true"));
         } catch (IllegalArgumentException exception) {
-            throw new CheckoutException(
+            throw new ApiException(
                     400,
                     "INVALID_INVENTORY_QUERY",
                     "Informe página positiva, busca válida e lowStock true ou false, sem parâmetros repetidos.");
@@ -126,9 +125,9 @@ public class InventoryHandler implements HttpHandler {
     private static StockAdjustmentRequest parse(HttpExchange exchange) throws IOException {
         String type = exchange.getRequestHeaders().getFirst("Content-Type");
         if (type == null || !type.split(";", 2)[0].strip().equalsIgnoreCase("application/json"))
-            throw new CheckoutException(415, "UNSUPPORTED_MEDIA_TYPE", "Envie application/json em UTF-8.");
+            throw new ApiException(415, "UNSUPPORTED_MEDIA_TYPE", "Envie application/json em UTF-8.");
         byte[] bytes = exchange.getRequestBody().readNBytes(8193);
-        if (bytes.length > 8192) throw new CheckoutException(413, "PAYLOAD_TOO_LARGE", "Corpo excede 8 KiB.");
+        if (bytes.length > 8192) throw new ApiException(413, "PAYLOAD_TOO_LARGE", "Corpo excede 8 KiB.");
         try {
             String json = StandardCharsets.UTF_8
                     .newDecoder()
@@ -158,7 +157,7 @@ public class InventoryHandler implements HttpHandler {
             }
             return new StockAdjustmentRequest(delta, reason);
         } catch (IOException | IllegalArgumentException | IllegalStateException exception) {
-            throw new CheckoutException(
+            throw new ApiException(
                     400,
                     "INVALID_STOCK_ADJUSTMENT",
                     "Informe stockDelta inteiro entre -1000000 e 1000000, diferente de zero, e motivo de 1 a 500 caracteres válidos.");
@@ -168,7 +167,7 @@ public class InventoryHandler implements HttpHandler {
     private static void method(HttpExchange exchange, String expected) {
         if (!exchange.getRequestMethod().equals(expected)) {
             exchange.getResponseHeaders().set("Allow", expected);
-            throw new CheckoutException(405, "METHOD_NOT_ALLOWED", "Método não permitido.");
+            throw new ApiException(405, "METHOD_NOT_ALLOWED", "Método não permitido.");
         }
     }
 
@@ -179,12 +178,12 @@ public class InventoryHandler implements HttpHandler {
         return UUID.fromString(value);
     }
 
-    private static CheckoutException invalidKey() {
-        return new CheckoutException(400, "INVALID_IDEMPOTENCY_KEY", "Informe uma chave UUID em Idempotency-Key.");
+    private static ApiException invalidKey() {
+        return new ApiException(400, "INVALID_IDEMPOTENCY_KEY", "Informe uma chave UUID em Idempotency-Key.");
     }
 
-    private static CheckoutException notFound() {
-        return new CheckoutException(404, "NOT_FOUND", "Recurso não encontrado.");
+    private static ApiException notFound() {
+        return new ApiException(404, "NOT_FOUND", "Recurso não encontrado.");
     }
 
     private static void error(HttpExchange exchange, int status, String code, String message) throws IOException {
