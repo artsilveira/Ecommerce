@@ -15,6 +15,7 @@ import java.time.OffsetDateTime;
 import java.util.*;
 
 public class OrderRepository {
+    public static final int MAX_PENDING_ORDERS = 3;
     private final CheckoutSettings settings;
     public record Creation(OrderDetail order, boolean replayed) { }
     public OrderRepository(CheckoutSettings settings) { this.settings = settings; }
@@ -74,6 +75,7 @@ public class OrderRepository {
                         }
                     }
                 }
+                ensurePendingLimit(connection, userId);
                 CheckoutReview review = review(connection, userId, request, true);
                 if (!review.reviewHash().equals(reviewHash)) throw new CheckoutException(409, "CHECKOUT_CHANGED", "As condições do pedido mudaram. Revise novamente antes de confirmar.");
                 long orderId;
@@ -217,6 +219,16 @@ public class OrderRepository {
     static void history(Connection connection, long orderId, Long userId, String previous, String next, String reason) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement("INSERT INTO public.order_history (order_id, performed_by, previous_status, new_status, reason, operation_key) VALUES (?, ?, ?, ?, ?, ?)")) {
             statement.setLong(1, orderId); statement.setObject(2, userId, Types.BIGINT); statement.setString(3, previous); statement.setString(4, next); statement.setString(5, reason); statement.setObject(6, UUID.randomUUID()); statement.executeUpdate();
+        }
+    }
+    private static void ensurePendingLimit(Connection connection, long userId) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))")) { statement.setString(1, "pending-orders:" + userId); statement.executeQuery().close(); }
+        try (PreparedStatement statement = connection.prepareStatement("SELECT count(*) FROM public.orders WHERE user_id = ? AND status = 'PENDING_PAYMENT' AND reservation_expires_at > CURRENT_TIMESTAMP")) {
+            statement.setLong(1, userId);
+            try (ResultSet result = statement.executeQuery()) {
+                result.next();
+                if (result.getInt(1) >= MAX_PENDING_ORDERS) throw new CheckoutException(409, "PENDING_ORDERS_LIMIT", "Você já tem " + MAX_PENDING_ORDERS + " pedidos aguardando pagamento. Pague ou cancele um deles antes de criar outro.");
+            }
         }
     }
     private static void lockKey(Connection connection, long userId, UUID key) throws SQLException {

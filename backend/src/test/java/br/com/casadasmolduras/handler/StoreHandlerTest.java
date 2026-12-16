@@ -25,6 +25,7 @@ class StoreHandlerTest {
         assertTrue(response.body().contains("Posso retirar na loja?"));
         assertFalse(response.body().contains("whatsappUrl"));
         assertEquals("application/json; charset=UTF-8", response.headers().firstValue("Content-Type").orElseThrow());
+        assertEquals("nosniff", response.headers().firstValue("X-Content-Type-Options").orElseThrow());
     }
     @Test void onlyGetOnExactPath() throws Exception {
         assertEquals(405, send("/api/store", "POST").statusCode());

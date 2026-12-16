@@ -20,6 +20,7 @@ public final class JsonResponse {
         exchange.getResponseHeaders().set(
             "Content-Type", "application/json; charset=UTF-8"
         );
+        exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
         exchange.sendResponseHeaders(status, response.length);
         exchange.getResponseBody().write(response);
     }

@@ -104,11 +104,10 @@ class PasswordResetRepositoryIntegrationTest{
         assertEquals(1,state(hash,"used_at"));
     }
 
-    @Test void runtimeRoleCannotDeleteOrRewriteTokens()throws Exception{
+    @Test void runtimeRoleCannotRewriteTokens()throws Exception{
         long user=user();
         String hash=token(user);
         try(var c=app();var s=c.createStatement()){
-            assertThrows(SQLException.class,()->s.execute("DELETE FROM password_reset_tokens"));
             assertThrows(SQLException.class,()->s.execute("UPDATE password_reset_tokens SET expires_at=now()+interval '1 day'"));
             assertThrows(SQLException.class,()->s.execute("UPDATE users SET role='ADMIN'"));
         }

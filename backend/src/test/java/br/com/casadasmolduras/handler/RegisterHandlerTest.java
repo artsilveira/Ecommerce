@@ -3,6 +3,7 @@ package br.com.casadasmolduras.handler;
 import br.com.casadasmolduras.exception.EmailAlreadyRegisteredException;
 import br.com.casadasmolduras.model.RegisteredUser;
 import br.com.casadasmolduras.repository.UserRepository;
+import br.com.casadasmolduras.security.AuthThrottle;
 import br.com.casadasmolduras.security.PasswordHasher;
 import br.com.casadasmolduras.service.RegistrationService;
 import com.google.gson.Gson;
@@ -16,6 +17,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.net.InetSocketAddress;
+import java.time.Clock;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -41,7 +43,7 @@ class RegisterHandlerTest {
         repository = new StubRepository();
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/api/auth/register", new RegisterHandler(
-            new RegistrationService(repository, new PasswordHasher())
+            new RegistrationService(repository, new PasswordHasher()), new AuthThrottle(Clock.systemUTC(), false)
         ));
         server.start();
         baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
@@ -182,6 +184,18 @@ class RegisterHandlerTest {
         assertEquals("INTERNAL_SERVER_ERROR", json(response).get("error").getAsString());
         assertFalse(response.body().contains("DB_DETAIL_SENTINEL"));
         assertFalse(response.body().contains(PASSWORD));
+    }
+
+    @Test
+    void registrationsFromTheSameAddressAreLimited() throws Exception {
+        for (int attempt = 0; attempt < 10; attempt++) {
+            assertEquals(400, post("{}").statusCode());
+        }
+        var blocked = post(body("Cliente", "cliente@exemplo.test", PASSWORD));
+        assertEquals(429, blocked.statusCode());
+        assertEquals("TOO_MANY_ATTEMPTS", json(blocked).get("error").getAsString());
+        assertEquals("3600", blocked.headers().firstValue("Retry-After").orElseThrow());
+        assertNull(repository.lastHash);
     }
 
     private String body(String name, String email, String password) {

@@ -53,6 +53,23 @@ class CheckoutRepositoryIntegrationTest{
     interface Action{void run()throws Exception;}
     static void business(String code,Action action){var error=assertThrows(CheckoutException.class,action::run);assertEquals(code,error.code());}
 
+    @BeforeEach void releasePendingOrders()throws SQLException{
+        sql("UPDATE orders SET created_at=now()-interval '2 hours',reservation_expires_at=now()-interval '1 hour' WHERE status='PENDING_PAYMENT'");
+        orders.expirePending();
+    }
+
+    @Test void customerCannotHoldMoreThanThreePendingOrders()throws Exception{
+        long carla=number("INSERT INTO users(name,email) VALUES ('Carla',?) RETURNING id","carla-"+UUID.randomUUID()+"@exemplo.test");
+        long item=variant(10);
+        var first=pickup(item,1);var key=UUID.randomUUID();String hash=orders.review(carla,first).reviewHash();
+        long firstId=orders.create(carla,first,hash,key).order().id();
+        buy(carla,item,1);buy(carla,item,1);
+        business("PENDING_ORDERS_LIMIT",()->buy(carla,item,1));
+        assertEquals(3,reserved(item));
+        assertTrue(orders.create(carla,first,hash,key).replayed());
+        orders.cancel(carla,firstId);
+        assertEquals("PENDING_PAYMENT",buy(carla,item,1).status());
+    }
     @Test void concurrentPurchasesOfLastUnitReserveOnce()throws Exception{
         long last=variant(1);
         var requests=Map.of(ana,pickup(last,1),bruno,pickup(last,1));

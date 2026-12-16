@@ -64,6 +64,8 @@ A chave UUID é escopada pelo user_id, protegida pela restrição UNIQUE(user_id
 
 Uma transação abrange pedido, snapshots, incremento de reserved_quantity, movimentos RESERVATION e primeiro histórico PENDING_PAYMENT. As variações são bloqueadas por ID crescente com SELECT FOR UPDATE; atualização condicional também verifica disponibilidade. Falha em qualquer etapa reverte todas as gravações da criação. Não ocorre baixa de stock_quantity nesta etapa.
 
+Cada cliente pode ter no máximo 3 pedidos PENDING_PAYMENT ao mesmo tempo. Um quarto pedido retorna 409 PENDING_ORDERS_LIMIT; a repetição de uma confirmação já criada continua retornando o pedido existente. A contagem usa um advisory lock por cliente na mesma transação da criação, então confirmações simultâneas não ultrapassam o limite.
+
 A revisão não reserva estoque. A concorrência entre clientes é decidida na transação de confirmação. Mudanças no catálogo não reescrevem snapshots de pedidos existentes.
 
 ## Cancelamento e expiração

@@ -1,10 +1,12 @@
 package br.com.casadasmolduras.handler;
 
 import br.com.casadasmolduras.config.AuthSettings;
+import br.com.casadasmolduras.exception.ServerBusyException;
 import br.com.casadasmolduras.model.RegisteredUser;
 import br.com.casadasmolduras.model.UserCredentials;
 import br.com.casadasmolduras.repository.SessionRepository;
 import br.com.casadasmolduras.repository.UserRepository;
+import br.com.casadasmolduras.security.AuthThrottle;
 import br.com.casadasmolduras.security.PasswordHasher;
 import br.com.casadasmolduras.security.SessionTokens;
 import br.com.casadasmolduras.service.AuthenticationService;
@@ -48,6 +50,7 @@ class AuthHandlerTest {
     private Sessions sessions;
     private MutableClock clock;
     private AuthenticationService service;
+    private AuthThrottle throttle;
 
     @BeforeEach
     void startServer() throws Exception {
@@ -55,9 +58,10 @@ class AuthHandlerTest {
         users = new Users();
         sessions = new Sessions(clock, users);
         service = new AuthenticationService(users, sessions, HASHER, clock);
+        throttle = new AuthThrottle(clock, false);
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
-        server.createContext("/api/auth", new AuthHandler(service, new AuthSettings(baseUrl, false)));
+        server.createContext("/api/auth", new AuthHandler(service, new AuthSettings(baseUrl, false), throttle));
         server.start();
         client = HttpClient.newHttpClient();
     }
@@ -188,7 +192,7 @@ class AuthHandlerTest {
     @Test
     void secureConfigurationSetsSecureCookie() throws Exception {
         server.removeContext("/api/auth");
-        server.createContext("/api/auth", new AuthHandler(service, new AuthSettings("https://loja.example", true)));
+        server.createContext("/api/auth", new AuthHandler(service, new AuthSettings("https://loja.example", true), new AuthThrottle(clock, false)));
         assertTrue(login(null).headers().firstValue("Set-Cookie").orElseThrow().contains("; Secure"));
         assertThrows(IllegalArgumentException.class, () -> new AuthSettings("https://loja.example", false));
         assertThrows(IllegalArgumentException.class, () -> new AuthSettings("https://loja.example/path", true));
@@ -232,6 +236,56 @@ class AuthHandlerTest {
         assertEquals(500, response.statusCode());
         assertFalse(response.body().contains("DB_DETAIL_SENTINEL"));
         assertFalse(response.body().contains(PASSWORD));
+    }
+
+    @Test
+    void repeatedFailuresBlockTheEmailUntilTheWindowEnds() throws Exception {
+        for (int attempt = 0; attempt < 10; attempt++) {
+            assertEquals(401, request("/api/auth/login", "POST", body(USER.email(), "Senha errada de teste!!"), null).statusCode());
+        }
+        var blocked = login(null);
+        assertEquals(429, blocked.statusCode());
+        assertEquals("TOO_MANY_ATTEMPTS", json(blocked).get("error").getAsString());
+        assertEquals("900", blocked.headers().firstValue("Retry-After").orElseThrow());
+        assertFalse(blocked.headers().firstValue("Set-Cookie").isPresent());
+        assertEquals(401, request("/api/auth/login", "POST", body("outra@exemplo.test", PASSWORD), null).statusCode());
+        clock.now = clock.now.plus(Duration.ofMinutes(15));
+        assertEquals(200, login(null).statusCode());
+    }
+
+    @Test
+    void successfulLoginClearsPreviousFailures() throws Exception {
+        for (int attempt = 0; attempt < 9; attempt++) request("/api/auth/login", "POST", body(USER.email(), "Senha errada de teste!!"), null);
+        assertEquals(200, login(null).statusCode());
+        for (int attempt = 0; attempt < 9; attempt++) {
+            assertEquals(401, request("/api/auth/login", "POST", body(USER.email(), "Senha errada de teste!!"), null).statusCode());
+        }
+        assertEquals(200, login(null).statusCode());
+    }
+
+    @Test
+    void addressLimitCountsEveryLoginRequest() throws Exception {
+        for (int attempt = 0; attempt < 30; attempt++) {
+            assertEquals(400, request("/api/auth/login", "POST", "{}", null).statusCode());
+        }
+        var blocked = login(null);
+        assertEquals(429, blocked.statusCode());
+        assertTrue(Long.parseLong(blocked.headers().firstValue("Retry-After").orElseThrow()) > 0);
+        assertEquals(0, users.calls);
+    }
+
+    @Test
+    void busyPasswordHashingAnswersServiceUnavailable() throws Exception {
+        var busy = new PasswordHasher() {
+            @Override public boolean verify(String password, String encodedHash) { throw new ServerBusyException(); }
+        };
+        server.removeContext("/api/auth");
+        server.createContext("/api/auth", new AuthHandler(new AuthenticationService(users, sessions, busy, clock), new AuthSettings(baseUrl, false), throttle));
+        var response = login(null);
+        assertEquals(503, response.statusCode());
+        assertEquals("SERVER_BUSY", json(response).get("error").getAsString());
+        assertEquals("5", response.headers().firstValue("Retry-After").orElseThrow());
+        assertTrue(sessions.entries.isEmpty());
     }
 
     private HttpResponse<String> login(String cookie) throws Exception {

@@ -34,6 +34,11 @@ import br.com.casadasmolduras.handler.CategoryHandler;
 import br.com.casadasmolduras.handler.ProductHandler;
 import br.com.casadasmolduras.handler.RegisterHandler;
 import br.com.casadasmolduras.handler.AuthHandler;
+import br.com.casadasmolduras.handler.HealthHandler;
+import br.com.casadasmolduras.config.DatabaseConnection;
+import br.com.casadasmolduras.repository.RetentionRepository;
+import br.com.casadasmolduras.security.AuthThrottle;
+import java.time.Duration;
 import br.com.casadasmolduras.handler.PasswordResetHandler;
 import br.com.casadasmolduras.config.PasswordResetSettings;
 import br.com.casadasmolduras.config.MailSettings;
@@ -51,12 +56,10 @@ import br.com.casadasmolduras.security.PasswordHasher;
 import br.com.casadasmolduras.service.RegistrationService;
 import br.com.casadasmolduras.repository.CategoryRepository;
 import br.com.casadasmolduras.repository.ProductRepository;
-import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
-import java.nio.charset.StandardCharsets;
 
 public class Application {
 
@@ -66,18 +69,20 @@ public class Application {
                 0
         );
 
-        server.createContext("/health", Application::handleHealth);
+        server.createContext("/health", new HealthHandler(DatabaseConnection::isAvailable));
         server.createContext("/api/categories", new CategoryHandler(new CategoryRepository()));
         server.createContext("/api/products", new ProductHandler(new ProductRepository()));
         server.createContext("/api/store", new StoreHandler(StoreSettings.load()));
 
+        var hasher = new PasswordHasher();
+        var throttle = AuthThrottle.fromEnvironment(Clock.systemUTC());
         server.createContext("/api/auth/register", new RegisterHandler(
-            new RegistrationService(new UserRepository(), new PasswordHasher())
+            new RegistrationService(new UserRepository(), hasher), throttle
         ));
 
-        var authentication = new AuthenticationService(new UserRepository(), new SessionRepository(), new PasswordHasher(), Clock.systemUTC());
+        var authentication = new AuthenticationService(new UserRepository(), new SessionRepository(), hasher, Clock.systemUTC());
         var authSettings = AuthSettings.fromEnvironment();
-        AuthHandler authHandler = new AuthHandler(authentication, authSettings);
+        AuthHandler authHandler = new AuthHandler(authentication, authSettings, throttle);
         server.createContext("/api/auth/login", authHandler);
         server.createContext("/api/auth/me", authHandler);
         server.createContext("/api/auth/logout", authHandler);
@@ -85,9 +90,9 @@ public class Application {
         Mailer mailer = mailSettings.transport() == MailSettings.Transport.SMTP
             ? new SmtpMailer(mailSettings, Clock.systemDefaultZone())
             : new OutboxMailer(mailSettings.outbox(), mailSettings.from(), Clock.systemDefaultZone());
-        var passwordReset = new PasswordResetService(new UserRepository(), new PasswordResetRepository(), new PasswordHasher(),
+        var passwordReset = new PasswordResetService(new UserRepository(), new PasswordResetRepository(), hasher,
             mailer, PasswordResetSettings.fromEnvironment(), Executors.newVirtualThreadPerTaskExecutor());
-        server.createContext("/api/auth/password-reset", new PasswordResetHandler(passwordReset, authSettings));
+        server.createContext("/api/auth/password-reset", new PasswordResetHandler(passwordReset, authSettings, throttle));
 
         var checkoutSettings = CheckoutSettings.fromEnvironment();
         var orders = new OrderRepository(checkoutSettings);
@@ -132,7 +137,7 @@ public class Application {
         var httpExecutor = Executors.newVirtualThreadPerTaskExecutor();
         server.setExecutor(httpExecutor);
         var expiration = Executors.newSingleThreadScheduledExecutor(task -> {
-            Thread thread = new Thread(task, "reservation-expiration"); thread.setDaemon(true); return thread;
+            Thread thread = new Thread(task, "maintenance"); thread.setDaemon(true); return thread;
         });
         expiration.scheduleWithFixedDelay(() -> {
             try { orders.expirePending(); }
@@ -140,36 +145,14 @@ public class Application {
             try { proposals.expire(); }
             catch (Exception exception) { Logger.getLogger(Application.class.getName()).warning("Falha ao expirar propostas. Tipo: " + exception.getClass().getSimpleName()); }
         }, 0, 30, TimeUnit.SECONDS);
+        var retention = new RetentionRepository();
+        expiration.scheduleWithFixedDelay(() -> {
+            try { retention.purgeExpired(Duration.ofDays(30)); }
+            catch (Exception exception) { Logger.getLogger(Application.class.getName()).warning("Falha ao apagar sessões e links vencidos. Tipo: " + exception.getClass().getSimpleName()); }
+        }, 1, 24 * 60, TimeUnit.MINUTES);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> { expiration.shutdownNow(); server.stop(1); httpExecutor.shutdown(); }));
         server.start();
 
         System.out.println("Servidor iniciado em http://127.0.0.1:8080");
-    }
-
-    private static void handleHealth(HttpExchange exchange)
-            throws IOException {
-
-        try (exchange) {
-            if (!exchange.getRequestURI().getPath().equals("/health")) {
-                exchange.sendResponseHeaders(404, -1);
-                return;
-            }
-
-            if (!exchange.getRequestMethod().equals("GET")) {
-                exchange.getResponseHeaders().set("Allow", "GET");
-                exchange.sendResponseHeaders(405, -1);
-                return;
-            }
-
-            byte[] response = "OK".getBytes(StandardCharsets.UTF_8);
-
-            exchange.getResponseHeaders().set(
-                    "Content-Type",
-                    "text/plain; charset=UTF-8"
-            );
-
-            exchange.sendResponseHeaders(200, response.length);
-            exchange.getResponseBody().write(response);
-        }
     }
 }
