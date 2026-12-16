@@ -27,7 +27,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -59,8 +58,7 @@ class PasswordResetHandlerTest {
         users = new Users();
         tokens = new Tokens();
         outbox = new Outbox();
-        var settings = new PasswordResetSettings("http://127.0.0.1:5173/#reset-password/", Path.of("outbox"),
-            "Casa das Molduras <nao-responda@casadasmolduras.example>", Duration.ofMinutes(30), 3);
+        var settings = new PasswordResetSettings("http://127.0.0.1:5173/#reset-password/", Duration.ofMinutes(30), 3);
         var service = new PasswordResetService(users, tokens, HASHER, outbox, settings, Runnable::run);
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();

@@ -8,7 +8,7 @@ Ecommerce de molduras, quadros e espelhos com backend Java sem framework web, pe
 - Configuração de conexão por variáveis de ambiente.
 - POST /api/auth/register com validação e hashing Argon2id.
 - Login, usuário autenticado e logout com sessão PostgreSQL, cookie HttpOnly e CSRF.
-- Recuperação de senha por link de uso único enviado por email simulado.
+- Recuperação de senha por link de uso único enviado por email (SMTP real, como Gmail, ou arquivo local).
 - Modelo e repositório de categorias ativas.
 - Verificação manual de consulta ao banco por DatabaseConnectionTest.
 - Servidor HTTP local com GET /health e resposta textual OK.
@@ -145,7 +145,7 @@ Configuração, contrato de erros, proteção de origem, atributos de cookie e t
 
 ## Recuperação de senha
 
-Na tela de login, Esqueci minha senha envia um link válido por 30 minutos e de uso único. A resposta é sempre a mesma, exista ou não a conta, e há limite de três pedidos por hora. O email é simulado: cada mensagem vira um arquivo .eml na pasta outbox/ do diretório de execução, configurável por MAIL_OUTBOX_DIR. Ao salvar a nova senha, todas as sessões da conta são encerradas. Ativação local: executar [docs/PASSWORD-RESET-SETUP.sql](docs/PASSWORD-RESET-SETUP.sql) no pgAdmin como proprietário e reiniciar Application. Contrato em [docs/PASSWORD-RESET.md](docs/PASSWORD-RESET.md).
+Na tela de login, Esqueci minha senha envia um link válido por 30 minutos e de uso único. A resposta é sempre a mesma, exista ou não a conta, e há limite de três pedidos por hora. Por padrão o email vira um arquivo .eml na pasta outbox/ do diretório de execução; com MAIL_TRANSPORT=smtp é enviado de verdade, por exemplo pelo Gmail com senha de app, conforme [docs/EMAIL.md](docs/EMAIL.md). Ao salvar a nova senha, todas as sessões da conta são encerradas. Ativação local: executar [docs/PASSWORD-RESET-SETUP.sql](docs/PASSWORD-RESET-SETUP.sql) no pgAdmin como proprietário e reiniciar Application. Contrato em [docs/PASSWORD-RESET.md](docs/PASSWORD-RESET.md).
 
 ## Frontend do catálogo
 

@@ -4,7 +4,7 @@ Revisão: 16/12/2026. API, interface e testes concluídos. Ativação local: exe
 
 ## Escopo
 
-Cliente ou administrador que esqueceu a senha informa o email da conta e recebe um link de uso único para criar uma nova senha. O envio de email é simulado: cada mensagem é gravada como arquivo .eml em uma pasta local, sem servidor SMTP. Não há troca de senha com a sessão aberta nem confirmação de email no cadastro.
+Cliente ou administrador que esqueceu a senha informa o email da conta e recebe um link de uso único para criar uma nova senha. O email é enviado por SMTP real ou, por padrão, gravado como arquivo .eml em uma pasta local; configuração em [EMAIL.md](EMAIL.md). Não há troca de senha com a sessão aberta nem confirmação de email no cadastro.
 
 ## Persistência e permissões
 
@@ -36,15 +36,13 @@ Mesmas regras das demais rotas de autenticação: JSON UTF-8 estrito de até 16 
 - Token inexistente, vencido, já usado, invalidado, malformado ou de conta inativa recebe a mesma resposta 400 INVALID_RESET_TOKEN. Senha fora da política recebe 400 INVALID_PASSWORD e não consome o token.
 - O token nunca é registrado em log nem devolvido pela API. Falhas de banco ou de gravação do email são registradas apenas com SQLState ou tipo da exceção.
 
-## Email simulado
+## Link e email
 
 | Variável | Padrão | Uso |
 | --- | --- | --- |
-| MAIL_OUTBOX_DIR | outbox | Pasta onde os arquivos .eml são gravados, relativa ao diretório de execução |
-| MAIL_FROM | Casa das Molduras &lt;nao-responda@casadasmolduras.example&gt; | Remetente |
 | PASSWORD_RESET_URL | http://127.0.0.1:5173/#reset-password/ | Início do link; o token é acrescentado ao fim |
 
-Cada arquivo tem cabeçalhos From, To, Subject codificado em UTF-8, Date e corpo em texto simples com o link. A pasta outbox/ está no .gitignore. Para usar um servidor de email real, basta outra implementação da interface Mailer.
+Remetente, modo outbox ou SMTP, Gmail com senha de app e regras de TLS em [EMAIL.md](EMAIL.md). A mensagem é texto simples em UTF-8 com assunto codificado e o link.
 
 ## Interface
 
