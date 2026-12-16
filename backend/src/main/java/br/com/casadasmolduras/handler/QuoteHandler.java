@@ -72,9 +72,11 @@ public class QuoteHandler implements HttpHandler {
                 JsonResponse.send(
                         exchange,
                         200,
-                        quotes.list(
-                                admin ? null : actor,
-                                filter(exchange.getRequestURI().getRawQuery())));
+                        admin
+                                ? quotes.listForAdmin(
+                                        filter(exchange.getRequestURI().getRawQuery()))
+                                : quotes.listForCustomer(
+                                        actor, filter(exchange.getRequestURI().getRawQuery())));
                 return;
             }
             if (admin) {
@@ -109,7 +111,7 @@ public class QuoteHandler implements HttpHandler {
         } catch (NumberFormatException e) {
             throw new ApiException(400, "INVALID_QUOTE_ID", "Identificador de orçamento inválido.");
         }
-        JsonResponse.send(exchange, 200, quotes.find(admin ? null : actor, id));
+        JsonResponse.send(exchange, 200, admin ? quotes.findForAdmin(id) : quotes.findForCustomer(actor, id));
     }
 
     private static QuoteFilter filter(String query) {

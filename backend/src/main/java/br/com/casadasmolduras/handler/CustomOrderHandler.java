@@ -78,7 +78,12 @@ public class CustomOrderHandler implements HttpHandler {
             noQuery(query);
             if (parts.length == 2 && parts[1].equals("custom-order")) {
                 allow(exchange, "GET");
-                JsonResponse.send(exchange, 200, orders.findByQuote(admin ? null : user(exchange, false), quoteId));
+                JsonResponse.send(
+                        exchange,
+                        200,
+                        admin
+                                ? orders.findByQuoteForAdmin(quoteId)
+                                : orders.findByQuoteForCustomer(user(exchange, false), quoteId));
                 return;
             }
             if (!admin && parts.length == 2 && parts[1].equals("approval")) {
@@ -109,13 +114,17 @@ public class CustomOrderHandler implements HttpHandler {
         }
         if (path.equals(list)) {
             allow(exchange, "GET");
-            Long userId = admin ? null : user(exchange, false);
             Map<String, String> params = params(query, admin ? Set.of("page", "status") : Set.of("page"));
             String page = params.getOrDefault("page", "1"), status = params.get("status");
             if (!page.matches("[1-9][0-9]{0,9}")
                     || Long.parseLong(page) > Integer.MAX_VALUE
                     || (status != null && !CustomOrderRepository.STATUSES.contains(status))) throw invalidQuery();
-            JsonResponse.send(exchange, 200, orders.list(userId, status, Integer.parseInt(page)));
+            JsonResponse.send(
+                    exchange,
+                    200,
+                    admin
+                            ? orders.listForAdmin(status, Integer.parseInt(page))
+                            : orders.listForCustomer(user(exchange, false), Integer.parseInt(page)));
             return;
         }
         if (path.startsWith(list + "/")) {
@@ -134,7 +143,10 @@ public class CustomOrderHandler implements HttpHandler {
             long id = id(parts[0], "INVALID_CUSTOM_ORDER_ID", "Identificador de encomenda inválido.");
             if (parts.length == 1) {
                 allow(exchange, "GET");
-                JsonResponse.send(exchange, 200, orders.find(admin ? null : user(exchange, false), id));
+                JsonResponse.send(
+                        exchange,
+                        200,
+                        admin ? orders.findForAdmin(id) : orders.findForCustomer(user(exchange, false), id));
                 return;
             }
             if (!admin && parts.length == 2 && parts[1].equals("cancel")) {

@@ -85,10 +85,11 @@ public class ProposalHandler implements HttpHandler {
             JsonResponse.send(
                     exchange,
                     200,
-                    proposals.list(
-                            admin ? null : actor,
-                            id,
-                            page(exchange.getRequestURI().getRawQuery())));
+                    admin
+                            ? proposals.listForAdmin(
+                                    id, page(exchange.getRequestURI().getRawQuery()))
+                            : proposals.listForCustomer(
+                                    actor, id, page(exchange.getRequestURI().getRawQuery())));
             return;
         }
         if (admin && exchange.getRequestMethod().equals("POST")) {

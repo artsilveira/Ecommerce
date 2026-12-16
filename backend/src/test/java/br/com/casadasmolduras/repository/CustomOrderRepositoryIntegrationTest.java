@@ -149,7 +149,7 @@ class CustomOrderRepositoryIntegrationTest {
         assertEquals(new BigDecimal("206.50"), review.total());
         assertEquals(new BigDecimal("103.25"), review.depositAmount());
         assertEquals(new BigDecimal("103.25"), review.balanceAmount());
-        assertEquals("RESPONDED", quotes.find(customer, id).status(), "Review does not write");
+        assertEquals("RESPONDED", quotes.findForCustomer(customer, id).status(), "Review does not write");
         UUID key = UUID.randomUUID();
         var created = orders.approve(customer, id, pickup(1), review.reviewHash(), key);
         assertFalse(created.replayed());
@@ -163,7 +163,7 @@ class CustomOrderRepositoryIntegrationTest {
         assertEquals(1, order.history().size());
         assertNull(order.history().getFirst().previousStatus());
         assertNull(order.customer());
-        assertEquals("APPROVED", quotes.find(customer, id).status());
+        assertEquals("APPROVED", quotes.findForCustomer(customer, id).status());
         var replay = orders.approve(customer, id, pickup(1), review.reviewHash(), key);
         assertTrue(replay.replayed());
         assertEquals(order.id(), replay.order().id());
@@ -181,8 +181,8 @@ class CustomOrderRepositoryIntegrationTest {
         business("QUOTE_ALREADY_APPROVED", () -> orders.review(customer, id, pickup(1)));
         assertEquals(1, number("SELECT count(*) FROM custom_orders WHERE quote_id=?", id));
         assertEquals(order.id(), orders.findByKey(customer, key).id());
-        assertEquals(order.id(), orders.findByQuote(customer, id).id());
-        assertEquals("Bruno", orders.find(null, order.id()).customer().name());
+        assertEquals(order.id(), orders.findByQuoteForCustomer(customer, id).id());
+        assertEquals("Bruno", orders.findForAdmin(order.id()).customer().name());
     }
 
     @Test
@@ -261,7 +261,7 @@ class CustomOrderRepositoryIntegrationTest {
                         + id);
         business("PROPOSAL_EXPIRED", () -> orders.review(customer, id, pickup(2)));
         proposals.expire();
-        assertEquals("EXPIRED", quotes.find(customer, id).status());
+        assertEquals("EXPIRED", quotes.findForCustomer(customer, id).status());
         business("PROPOSAL_EXPIRED", () -> approve(id, pickup(2), UUID.randomUUID()));
         long received = quote(customer);
         business("QUOTE_NOT_APPROVABLE", () -> orders.review(customer, received, pickup(1)));
@@ -281,7 +281,7 @@ class CustomOrderRepositoryIntegrationTest {
                 "APPROVAL_CHANGED",
                 () -> newFees.approve(customer, id, delivery(1, "CENTRAL"), hash, UUID.randomUUID()));
         business("APPROVAL_CHANGED", () -> orders.approve(customer, id, pickup(1), hash, UUID.randomUUID()));
-        assertEquals("RESPONDED", quotes.find(customer, id).status());
+        assertEquals("RESPONDED", quotes.findForCustomer(customer, id).status());
     }
 
     @Test
@@ -294,7 +294,7 @@ class CustomOrderRepositoryIntegrationTest {
             var error = assertThrows(SQLException.class, () -> approve(id, pickup(1), UUID.randomUUID()));
             assertEquals("P0001", error.getSQLState());
             assertEquals(0, number("SELECT count(*) FROM custom_orders WHERE quote_id=?", id));
-            assertEquals("RESPONDED", quotes.find(customer, id).status());
+            assertEquals("RESPONDED", quotes.findForCustomer(customer, id).status());
         } finally {
             sql("DROP TRIGGER reject_quote_approval ON public.quotes; DROP FUNCTION reject_quote_approval()");
         }
@@ -319,15 +319,15 @@ class CustomOrderRepositoryIntegrationTest {
                 .order();
         long mine = proposed("60.00");
         var own = approve(mine, request, UUID.randomUUID()).order();
-        var customerPage = orders.list(customer, null, 1);
+        var customerPage = orders.listForCustomer(customer, 1);
         assertTrue(customerPage.items().stream().noneMatch(item -> item.id() == foreignOrder.id()));
         assertTrue(customerPage.items().stream().anyMatch(item -> item.id() == own.id()));
-        business("CUSTOM_ORDER_NOT_FOUND", () -> orders.find(customer, foreignOrder.id()));
-        business("CUSTOM_ORDER_NOT_FOUND", () -> orders.findByQuote(customer, foreign));
-        var admin = orders.list(null, "AWAITING_DEPOSIT", 1);
+        business("CUSTOM_ORDER_NOT_FOUND", () -> orders.findForCustomer(customer, foreignOrder.id()));
+        business("CUSTOM_ORDER_NOT_FOUND", () -> orders.findByQuoteForCustomer(customer, foreign));
+        var admin = orders.listForAdmin("AWAITING_DEPOSIT", 1);
         assertTrue(admin.items().stream().anyMatch(item -> item.id() == foreignOrder.id()));
         assertNotNull(admin.items().getFirst().customer());
-        assertTrue(orders.list(null, "COMPLETED", 1).items().stream()
+        assertTrue(orders.listForAdmin("COMPLETED", 1).items().stream()
                 .allMatch(item -> item.status().equals("COMPLETED")));
         for (String privilege : List.of("UPDATE", "DELETE"))
             assertEquals(
@@ -384,11 +384,11 @@ class CustomOrderRepositoryIntegrationTest {
         business(
                 "CUSTOM_ORDER_NOT_FOUND",
                 () -> payments.simulate(other, id, UUID.randomUUID(), new PaymentRequest("PIX", "APPROVED")));
-        assertEquals(List.of("AWAITING_BALANCE"), orders.find(null, id).allowedTransitions());
+        assertEquals(List.of("AWAITING_BALANCE"), orders.findForAdmin(id).allowedTransitions());
         assertEquals(
                 "AWAITING_BALANCE",
                 move(id, "IN_PRODUCTION", "AWAITING_BALANCE").status());
-        assertTrue(orders.find(null, id).allowedTransitions().isEmpty());
+        assertTrue(orders.findForAdmin(id).allowedTransitions().isEmpty());
         var balance = pay(id, "APPROVED", UUID.randomUUID());
         assertEquals("BALANCE", balance.payment().installment());
         assertEquals(new BigDecimal("103.25"), balance.payment().amount());
@@ -459,7 +459,7 @@ class CustomOrderRepositoryIntegrationTest {
         business("TRANSITION_NOT_FOUND", () -> orders.findTransition(customer, id, key));
         sql("UPDATE custom_orders SET status='READY_FOR_PICKUP' WHERE id=" + id);
         business("CUSTOM_ORDER_PAYMENT_REQUIRED", () -> move(id, "READY_FOR_PICKUP", "COMPLETED"));
-        assertEquals("Operador", orders.find(null, id).history().get(2).performedBy());
+        assertEquals("Operador", orders.findForAdmin(id).history().get(2).performedBy());
     }
 
     @Test
