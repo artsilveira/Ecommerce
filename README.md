@@ -46,6 +46,8 @@ Executar br.com.casadasmolduras.Application para iniciar o servidor em http://12
 
 O pagamento ainda é simulado (PAYMENT_MODE=SIMULATED, o padrão): o cliente escolhe aprovar ou recusar. Por isso o servidor só inicia nesse modo com APP_HOST e APP_ORIGIN locais (localhost, 127.x.x.x ou ::1) e se recusa a subir com um endereço público. Cada requisição tem até 30 segundos para chegar inteira e cada resposta até 60 segundos para sair; os valores podem ser trocados com -Dsun.net.httpserver.maxReqTime e -Dsun.net.httpserver.maxRspTime.
 
+O desenho para publicar a loja (JAR único, proxy reverso com HTTPS, cabeçalhos de segurança e serviço do backend) está em docs/PRODUCAO.md, com os arquivos em deploy/.
+
 Credenciais são externas ao código. Configurações locais de execução da IDE não integram o repositório. Estrutura e dados do PostgreSQL não são criados automaticamente pela aplicação; o commit do código não constitui backup do banco.
 
 ## API de categorias

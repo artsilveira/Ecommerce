@@ -78,6 +78,15 @@ public class Application {
             Pattern.compile("/api/admin/quotes/[^/]+/custom-order(?:/.*)?");
 
     public static void main(String[] args) throws IOException {
+        try {
+            start();
+        } catch (IllegalArgumentException | IllegalStateException exception) {
+            System.err.println("Configuração inválida: " + exception.getMessage());
+            System.exit(1);
+        }
+    }
+
+    private static void start() throws IOException {
         var serverSettings = ServerSettings.fromEnvironment();
         var authSettings = AuthSettings.fromEnvironment();
         PaymentGateway paymentGateway = switch (PaymentSettings.fromEnvironment(serverSettings, authSettings)
