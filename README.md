@@ -14,6 +14,7 @@ Ecommerce de molduras, quadros e espelhos com backend Java sem framework web, pe
 - GET /api/categories com categorias ativas em JSON e tratamento de erros HTTP.
 - GET /api/products com busca, categoria, preço, medidas, acabamento, ordenação e paginação.
 - GET /api/products/{id} com descrição, variações e imagens.
+- Cadastro administrativo de categorias, produtos, variações e imagens em /api/admin/catalog.
 
 O endpoint de saúde verifica a resposta do servidor HTTP. Frontend, autenticação, carrinho, checkout, pagamento simulado e operação administrativa de pedidos estão implementados. Gestão de estoque com consulta, histórico e ajustes auditados implementada e configurada na instância local; contrato em docs/INVENTORY.md.
 
@@ -174,6 +175,10 @@ Cliente aprova a versão vigente da proposta, escolhe retirada ou entrega e cria
 ## Pagamento do sinal, do saldo e produção
 
 Cliente paga por simulação o sinal, que inicia a produção e define a previsão de conclusão em dias úteis, e depois o saldo, que libera a encomenda para retirada ou entrega. Administração registra as etapas Em produção, Aguardando saldo, Pronto, Em entrega e Concluído com motivo e histórico. Ativação local: executar [docs/CUSTOM-ORDER-PAYMENTS-SETUP.sql](docs/CUSTOM-ORDER-PAYMENTS-SETUP.sql) no pgAdmin como proprietário e reiniciar Application. Contrato em [docs/CUSTOM-ORDER-PAYMENTS.md](docs/CUSTOM-ORDER-PAYMENTS.md).
+
+## Administração do catálogo
+
+ADMIN cadastra e edita categorias, produtos, variações e imagens. Produto nasce fora do catálogo e vai à venda com ao menos uma variação ativa; nada é excluído, apenas desativado. Estoque inicial da variação gera movimento INITIAL_STOCK. Ativação local: executar [docs/CATALOG-ADMIN-GRANTS.sql](docs/CATALOG-ADMIN-GRANTS.sql) no pgAdmin como proprietário e reiniciar Application. Contrato em [docs/CATALOG-ADMIN.md](docs/CATALOG-ADMIN.md).
 
 ## Atendimento, cancelamento e reembolso
 

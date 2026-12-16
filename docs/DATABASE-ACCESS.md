@@ -87,3 +87,7 @@ Estrutura e privilégios em [CUSTOM-ORDERS-SETUP.sql](CUSTOM-ORDERS-SETUP.sql): 
 ## Atendimento e reembolsos
 
 Colunas, índices e privilégios em [SUPPORT-REQUESTS-SETUP.sql](SUPPORT-REQUESTS-SETUP.sql), sobre as tabelas existentes support_requests e refunds: SELECT, INSERT por coluna, UPDATE apenas nas colunas de análise e decisão e USAGE nas sequências. Sem UPDATE ou DELETE em refunds. Execução manual como proprietário no Query Tool de casa_das_molduras, antes de reiniciar Application. Contrato em [SUPPORT-REQUESTS.md](SUPPORT-REQUESTS.md).
+
+## Administração do catálogo
+
+Privilégios em [CATALOG-ADMIN-GRANTS.sql](CATALOG-ADMIN-GRANTS.sql): INSERT e UPDATE por coluna em categories, products e product_variants, sem SKU, quantidades ou DELETE; INSERT, UPDATE de display_order e DELETE em product_images; USAGE nas sequências. Execução manual como proprietário no Query Tool de casa_das_molduras, antes de reiniciar Application. Contrato em [CATALOG-ADMIN.md](CATALOG-ADMIN.md).

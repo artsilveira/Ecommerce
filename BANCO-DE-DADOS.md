@@ -58,7 +58,7 @@ O padrão is_active=false permite cadastro em rascunho. O conjunto de demonstra�
 
 Disponibilidade = stock_quantity - reserved_quantity. O resultado é calculado, sem coluna persistida adicional. Preço e estoque pertencem à variação, permitindo configurações comerciais diferentes para um mesmo produto.
 
-### product_images — estrutura planejada
+### product_images
 
 | Campo | Tipo | Nulo | Restrição/padrão |
 | --- | --- | --- | --- |
@@ -213,3 +213,7 @@ custom_order_payments existente na instância local (inspeção de 15/12/2026): 
 ## 18. Atendimento e reembolsos
 
 support_requests e refunds existentes na instância local (inspeção de 15/12/2026, sem registros). docs/SUPPORT-REQUESTS-SETUP.sql acrescenta a support_requests idempotency_key, request_hash, decision_key e decision_hash; cria índices únicos de chave, de uma solicitação em andamento por pedido ou encomenda e de um reembolso aprovado por pagamento; concede SELECT, INSERT por coluna, UPDATE das colunas de decisão e USAGE das sequências; revoga INSERT em custom_orders.deposit_amount e balance_amount. Reposição após reembolso usa stock_movements RETURN. Contrato em docs/SUPPORT-REQUESTS.md.
+
+## 19. Administração do catálogo
+
+categories, products, product_variants e product_images existentes na instância local (inspeção de 16/12/2026), sem gatilhos. docs/CATALOG-ADMIN-GRANTS.sql concede INSERT e UPDATE por coluna nos dados comerciais, INSERT de variação sem quantidades, UPDATE de display_order e DELETE em product_images e USAGE das sequências. SKU e quantidades não são alterados pelo cadastro; estoque inicial usa stock_movements INITIAL_STOCK. Contrato em docs/CATALOG-ADMIN.md.
