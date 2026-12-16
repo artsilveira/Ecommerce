@@ -30,7 +30,7 @@ export function confirmationKey(userId: number) {
     return key
   } catch { throw new Error('Permita o armazenamento temporário do navegador para confirmar o pedido com proteção contra duplicidade.') }
 }
-export function clearConfirmationKey(userId: number) { try { sessionStorage.removeItem(`casa.checkout.key.${userId}`) } catch { /* Keeping the old key favors replay over a duplicate order. */ } }
+export function clearConfirmationKey(userId: number) { try { sessionStorage.removeItem(`casa.checkout.key.${userId}`) } catch { } }
 export function useOrderData<T>(path: string, userId?: number) {
   const [revision, setRevision] = useState(0)
   const generation = useRef(0)

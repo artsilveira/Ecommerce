@@ -11,4 +11,4 @@ export function paymentKey(userId: number, orderId: number) {
     return key
   } catch { throw new Error('Permita o armazenamento temporário do navegador para simular o pagamento com proteção contra duplicidade.') }
 }
-export function clearPaymentKey(userId: number, orderId: number) { try { sessionStorage.removeItem(storageName(userId, orderId)) } catch { /* Preserve replay protection if the storage cannot be modified. */ } }
+export function clearPaymentKey(userId: number, orderId: number) { try { sessionStorage.removeItem(storageName(userId, orderId)) } catch { } }

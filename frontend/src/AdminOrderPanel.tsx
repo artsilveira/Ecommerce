@@ -51,7 +51,7 @@ function AdminDetails({ auth, id }: { auth: Auth; id: string }) {
       if (error instanceof OrderError) {
         if (error.status === 401 || error.status === 403) void auth.refresh()
         else if (error.code === 'ORDER_STATUS_CHANGED') {
-          try { resource.replace(await orderRequest<AdminOrderDetail>(`/api/admin/orders/${id}`)); setSelected(''); setReason('') } catch { /* Preserve the original conflict message. */ }
+          try { resource.replace(await orderRequest<AdminOrderDetail>(`/api/admin/orders/${id}`)); setSelected(''); setReason('') } catch { }
         }
       }
     } finally { submitting.current = false; setBusy(false) }

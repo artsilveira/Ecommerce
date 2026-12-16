@@ -14,4 +14,4 @@ export function transitionKey(userId: number, orderId: number) {
     return key
   } catch { throw new Error('Permita o armazenamento temporário do navegador para registrar a etapa com proteção contra duplicidade.') }
 }
-export function clearTransitionKey(userId: number, orderId: number) { try { sessionStorage.removeItem(storageName(userId, orderId)) } catch { /* Retain replay protection if storage is unavailable. */ } }
+export function clearTransitionKey(userId: number, orderId: number) { try { sessionStorage.removeItem(storageName(userId, orderId)) } catch { } }

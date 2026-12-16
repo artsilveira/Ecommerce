@@ -41,7 +41,7 @@ export function ApprovalForm({ auth, quoteId, proposal, onConflict }: { auth: Au
     const request: ApprovalRequest = { revisionNumber: proposal.revisionNumber, fulfillmentMethod: method, recipientName, deliveryZone: method === 'DELIVERY' ? zone : null, deliveryAddress: method === 'DELIVERY' ? address : null }
     try { setReview(await orderRequest<ApprovalReview>(`/api/quotes/${quoteId}/approval/review`, postOptions(session.csrfToken, request))) }
     catch (error) {
-      setError(error instanceof Error ? error.message : 'Não foi possível revisar a encomenda.')
+      if (!(error instanceof OrderError && finalErrors.includes(error.code) && error.code !== 'INVALID_APPROVAL')) setError(error instanceof Error ? error.message : 'Não foi possível revisar a encomenda.')
       if (error instanceof OrderError) {
         if (error.status === 401 || error.status === 403) void auth.refresh()
         if (finalErrors.includes(error.code) && error.code !== 'INVALID_APPROVAL') onConflict(error.message)
@@ -64,7 +64,7 @@ export function ApprovalForm({ auth, quoteId, proposal, onConflict }: { auth: Au
       }
       clearPendingApproval(session.user.id, quoteId); setPending(null); window.location.hash = `#custom-order/${order.id}`
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Não foi possível aprovar a proposta.')
+      if (!(error instanceof OrderError && finalErrors.includes(error.code) && error.code !== 'INVALID_APPROVAL')) setError(error instanceof Error ? error.message : 'Não foi possível aprovar a proposta.')
       if (error instanceof OrderError) {
         if (error.status === 401 || error.status === 403) void auth.refresh()
         if (finalErrors.includes(error.code)) { release(); setReview(null); if (error.code !== 'INVALID_APPROVAL') onConflict(error.message) }
