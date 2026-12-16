@@ -8,7 +8,7 @@ Schema: public
 
 ## 1. Administração e convenções
 
-Provisionamento manual pelo pgAdmin 4, por interface ou SQL no Query Tool. A aplicação Java utiliza JDBC para acesso ao banco existente e não executa criação automática de schema na inicialização.
+Provisionamento manual pelo pgAdmin 4, por interface ou SQL no Query Tool. A aplicação Java utiliza JDBC para acesso ao banco existente e não executa criação automática de schema na inicialização. A estrutura completa, com tabelas, restrições, índices e permissões, está versionada em scripts numerados na pasta db/, conforme [db/README.md](db/README.md).
 
 Tabelas em inglês, no plural, e campos em snake_case. Identificadores de entidade: bigint gerado como identity e chave primária. Valores monetários: numeric com duas casas decimais. Exclusão de registros referenciados é restrita; produtos e categorias suportam desativação lógica.
 

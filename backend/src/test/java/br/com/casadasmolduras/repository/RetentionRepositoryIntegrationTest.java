@@ -5,17 +5,13 @@ import java.sql.*;
 import java.time.Duration;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class RetentionRepositoryIntegrationTest{
-    static final String URL="jdbc:postgresql://127.0.0.1:55443/password_reset_test";
-    static final RetentionRepository retention=new RetentionRepository(){@Override protected Connection open()throws SQLException{return DriverManager.getConnection(URL,"ecommerce_app","");}};
-    static Connection owner()throws SQLException{return DriverManager.getConnection(URL,"custom_order_test_owner","");}
+    static final TestDatabase db=new TestDatabase("retention_test");
+    static final RetentionRepository retention=new RetentionRepository(){@Override protected Connection open()throws SQLException{return db.app();}};
+    static Connection owner()throws SQLException{return db.owner();}
     @BeforeAll static void isolatedOnly()throws Exception{
-        assumeTrue("isolated".equals(System.getenv("PASSWORD_RESET_TEST_ALLOW_WRITES")),"Disposable password reset fixture not enabled");
-        try(var c=owner();var s=c.createStatement();var r=s.executeQuery("SELECT current_user,inet_server_port(),current_database()")){
-            r.next();assertEquals("custom_order_test_owner",r.getString(1));assertEquals(55443,r.getInt(2));assertEquals("password_reset_test",r.getString(3));
-        }
+        db.requireIsolated();
     }
     static long number(String sql,Object...args)throws SQLException{
         try(var c=owner();var s=c.prepareStatement(sql)){

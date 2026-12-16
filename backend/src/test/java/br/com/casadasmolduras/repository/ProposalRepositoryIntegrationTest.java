@@ -9,22 +9,18 @@ import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class ProposalRepositoryIntegrationTest{
-    static final String URL="jdbc:postgresql://127.0.0.1:55442/postgres";
+    static final TestDatabase db=new TestDatabase("proposals_test");
     static final ProposalRepository proposals=repository(new ProposalSettings(7,new BigDecimal("50.00")));
-    static final QuoteRepository quotes=new QuoteRepository(){@Override protected Connection open()throws SQLException{return DriverManager.getConnection(URL,"ecommerce_app","");}};
+    static final QuoteRepository quotes=new QuoteRepository(){@Override protected Connection open()throws SQLException{return db.app();}};
     static long customer,actor;
-    static ProposalRepository repository(ProposalSettings settings){return new ProposalRepository(settings){@Override protected Connection open()throws SQLException{return DriverManager.getConnection(URL,"ecommerce_app","");}};}
-    static Connection owner()throws SQLException{return DriverManager.getConnection(URL,"proposal_test_owner","");}
+    static ProposalRepository repository(ProposalSettings settings){return new ProposalRepository(settings){@Override protected Connection open()throws SQLException{return db.app();}};}
+    static Connection owner()throws SQLException{return db.owner();}
     @BeforeAll static void isolatedOnly()throws Exception{
-        assumeTrue("isolated".equals(System.getenv("PROPOSAL_TEST_ALLOW_WRITES")),"Disposable proposal fixture not enabled");
-        try(var c=owner();var s=c.createStatement();var r=s.executeQuery("SELECT current_user,inet_server_port()")){
-            r.next();assertEquals("proposal_test_owner",r.getString(1));assertEquals(55442,r.getInt(2));
-        }
-        customer=number("INSERT INTO users(name,email) VALUES ('Proposal customer','proposal1@exemplo.test') RETURNING id");
-        actor=number("INSERT INTO users(name,email) VALUES ('Proposal operator','proposal2@exemplo.test') RETURNING id");
+        db.requireIsolated();
+        customer=number("INSERT INTO users(name,email,password_hash) VALUES ('Proposal customer','proposal1@exemplo.test','hash') RETURNING id");
+        actor=number("INSERT INTO users(name,email,password_hash) VALUES ('Proposal operator','proposal2@exemplo.test','hash') RETURNING id");
     }
     static long number(String sql,Object...args)throws SQLException{
         try(var c=owner();var s=c.prepareStatement(sql)){
@@ -128,6 +124,5 @@ class ProposalRepositoryIntegrationTest{
         number("INSERT INTO quote_revisions(quote_id,created_by,revision_number,specifications,cost_breakdown,production_price,production_days) VALUES (?,?,1,'Espelho dourado','Moldura 108; espelho 63; fundo 10.50; montagem 25',206.50,10) RETURNING id",legacy,actor);
         var old=proposals.list(customer,legacy,1).items().getFirst();assertTrue(old.components().isEmpty());assertNotNull(old.legacyCostBreakdown());
         assertEquals(0,number("SELECT CASE WHEN has_table_privilege('ecommerce_app','public.quote_revisions','UPDATE') THEN 1 ELSE 0 END"));
-        assertEquals(0,number("SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('orders','stock_movements')"));
     }
 }

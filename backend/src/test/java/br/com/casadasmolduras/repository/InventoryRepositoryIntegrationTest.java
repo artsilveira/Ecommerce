@@ -9,24 +9,21 @@ import java.sql.*;
 import java.util.*;
 import java.util.concurrent.*;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class InventoryRepositoryIntegrationTest {
-    static final String URL = "jdbc:postgresql://127.0.0.1:55439/postgres";
-    static Connection owner() throws SQLException { return DriverManager.getConnection(URL, "inventory_test_owner", ""); }
+    static final TestDatabase db=new TestDatabase("inventory_test");
+    static Connection owner() throws SQLException { return db.owner(); }
     static final InventoryRepository inventory = new InventoryRepository() {
-        @Override protected Connection open() throws SQLException { return DriverManager.getConnection(URL, "ecommerce_app", ""); }
+        @Override protected Connection open() throws SQLException { return db.app(); }
     };
     static final OrderRepository orders = new OrderRepository(new CheckoutSettings(new BigDecimal("15.00"), new BigDecimal("25.00"))) {
-        @Override protected Connection open() throws SQLException { return DriverManager.getConnection(URL, "ecommerce_app", ""); }
+        @Override protected Connection open() throws SQLException { return db.app(); }
     };
-    static long actor;
+    static long actor, other;
     @BeforeAll static void isolatedOnly() throws Exception {
-        assumeTrue("isolated".equals(System.getenv("INVENTORY_TEST_ALLOW_WRITES")), "Disposable PostgreSQL fixture not enabled");
-        try (var c = owner(); var s = c.createStatement(); var r = s.executeQuery("SELECT current_user, inet_server_port()")) {
-            r.next(); assertEquals("inventory_test_owner", r.getString(1)); assertEquals(55439, r.getInt(2));
-        }
-        actor = insert("INSERT INTO users(name) VALUES ('Inventory test operator') RETURNING id");
+        db.requireIsolated();
+        actor = insert("INSERT INTO users(name,email,password_hash) VALUES ('Inventory test operator','estoque@exemplo.test','hash') RETURNING id");
+        other = insert("INSERT INTO users(name,email,password_hash) VALUES ('Other operator','outro@exemplo.test','hash') RETURNING id");
     }
     static long insert(String sql, Object... args) throws SQLException {
         try (var c = owner(); var s = c.prepareStatement(sql)) {
@@ -36,8 +33,8 @@ class InventoryRepositoryIntegrationTest {
     }
     static long count(String sql, Object... args) throws SQLException { return insert(sql,args); }
     static long variant(int stock, int reserved) throws SQLException {
-        long category=insert("INSERT INTO categories(name) VALUES ('Inventory fixture') RETURNING id");
-        long product=insert("INSERT INTO products(category_id,name,material) VALUES (?,'Inventory fixture','Madeira') RETURNING id",category);
+        long category=insert("INSERT INTO categories(name,slug) VALUES ('Inventory fixture',?) RETURNING id","inventory-"+UUID.randomUUID());
+        long product=insert("INSERT INTO products(category_id,name,slug,description,material,is_active) VALUES (?,'Inventory fixture',?,'Texto.','Madeira',true) RETURNING id",category,"inventory-"+UUID.randomUUID());
         long id=insert("""
             INSERT INTO product_variants(product_id,sku,finish,width_cm,height_cm,measurement_reference,price,stock_quantity,reserved_quantity)
             VALUES (?,?,'Natural',20,30,'INTERNAL',50,?,?) RETURNING id
@@ -70,8 +67,8 @@ class InventoryRepositoryIntegrationTest {
         }
         assertEquals(1,count("SELECT count(*) FROM stock_movements WHERE operation_key=?",key));
         assertTrue(inventory.findByKey(actor,id,key).replayed());
-        business("ADJUSTMENT_NOT_FOUND",()->inventory.findByKey(1,id,key));
-        business("ADJUSTMENT_IDEMPOTENCY_CONFLICT",()->inventory.adjust(1,id,key,request));
+        business("ADJUSTMENT_NOT_FOUND",()->inventory.findByKey(other,id,key));
+        business("ADJUSTMENT_IDEMPOTENCY_CONFLICT",()->inventory.adjust(other,id,key,request));
         business("ADJUSTMENT_IDEMPOTENCY_CONFLICT",()->inventory.adjust(actor,id,key,new StockAdjustmentRequest(-1,"Physical reconciliation")));
         business("ADJUSTMENT_IDEMPOTENCY_CONFLICT",()->inventory.adjust(actor,id,key,new StockAdjustmentRequest(-2,"Other reason")));
         business("STOCK_RESERVED",()->inventory.adjust(actor,id,UUID.randomUUID(),new StockAdjustmentRequest(-1,"Invalid removal")));

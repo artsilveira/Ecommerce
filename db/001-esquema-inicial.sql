@@ -1,3 +1,5 @@
+BEGIN;
+
 CREATE TABLE public.categories (
     id bigint NOT NULL,
     name character varying(100) NOT NULL,
@@ -1294,3 +1296,4 @@ GRANT SELECT(is_active) ON TABLE public.users TO ecommerce_app;
 
 GRANT USAGE ON SEQUENCE public.users_id_seq TO ecommerce_app;
 
+COMMIT;

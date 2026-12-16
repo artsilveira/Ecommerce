@@ -53,7 +53,7 @@ Pedidos da loja → Vendas de balcão (#admin/counter-sales): lista e Registrar 
 Execução em 16/12/2026 com JDK 21:
 
 - Suíte Java: 453 testes, nenhuma falha, um teste de catálogo abortado por ausência de credenciais.
-- Quatro testes JDBC em PostgreSQL 16 descartável (banco catalog_test com o script aplicado): baixa única com snapshot e movimentos, repetição e conflito de chave, reservas preservadas, preço alterado sem gravação, quatro vendas simultâneas da última unidade com uma aprovada e proteção das tabelas e do tipo de movimento.
+- Quatro testes JDBC em PostgreSQL 16 descartável (banco criado pelos scripts de db/): baixa única com snapshot e movimentos, repetição e conflito de chave, reservas preservadas, preço alterado sem gravação, quatro vendas simultâneas da última unidade com uma aprovada e proteção das tabelas e do tipo de movimento.
 - Suíte frontend: 80 testes Playwright, cinco novos de balcão. Tela de registro em 360 pixels sem rolagem horizontal.
 
 Teste JDBC opt-in: mesma configuração de [CATALOG-ADMIN.md](CATALOG-ADMIN.md), aplicando em seguida COUNTER-SALES-SETUP.sql.

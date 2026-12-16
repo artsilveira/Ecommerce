@@ -66,7 +66,7 @@ Minha conta → Administrar catálogo, ou Pedidos da loja → Catálogo de produ
 Execução em 16/12/2026 com JDK 21:
 
 - Suíte Java: 433 testes, nenhuma falha, um teste de catálogo abortado por ausência de credenciais.
-- Seis testes JDBC em PostgreSQL 16 descartável, banco catalog_test com réplica da estrutura existente (catalog-fixture.sql) e o script aplicado: categorias, rascunho e ativação, variação com estoque inicial e repetição, filtros, imagens, criação concorrente com a mesma chave e bloqueio de DELETE e de alteração de SKU para ecommerce_app.
+- Seis testes JDBC em PostgreSQL 16 descartável, banco criado pelos scripts de db/: categorias, rascunho e ativação, variação com estoque inicial e repetição, filtros, imagens, criação concorrente com a mesma chave e bloqueio de DELETE e de alteração de SKU para ecommerce_app.
 - Suíte frontend: 75 testes Playwright, seis novos de catálogo. Lista e edição em 360 pixels sem rolagem horizontal.
 
-Teste JDBC opt-in: criar o banco catalog_test no cluster descartável, aplicar catalog-fixture.sql e CATALOG-ADMIN-GRANTS.sql e definir CATALOG_TEST_ALLOW_WRITES=isolated.
+Teste JDBC opt-in: bancos descartáveis criados a partir dos scripts numerados, conforme [db/README.md](../db/README.md).
