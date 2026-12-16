@@ -5,6 +5,7 @@ import br.com.casadasmolduras.config.CheckoutSettings;
 import br.com.casadasmolduras.config.DatabaseConnection;
 import br.com.casadasmolduras.config.MailSettings;
 import br.com.casadasmolduras.config.PasswordResetSettings;
+import br.com.casadasmolduras.config.PaymentSettings;
 import br.com.casadasmolduras.config.ProposalSettings;
 import br.com.casadasmolduras.config.ServerSettings;
 import br.com.casadasmolduras.config.StoreSettings;
@@ -29,6 +30,7 @@ import br.com.casadasmolduras.http.SessionGuard;
 import br.com.casadasmolduras.mail.Mailer;
 import br.com.casadasmolduras.mail.OutboxMailer;
 import br.com.casadasmolduras.mail.SmtpMailer;
+import br.com.casadasmolduras.payment.PaymentGateway;
 import br.com.casadasmolduras.payment.SimulatedPaymentGateway;
 import br.com.casadasmolduras.repository.AdminOrderRepository;
 import br.com.casadasmolduras.repository.CatalogAdminRepository;
@@ -77,6 +79,12 @@ public class Application {
 
     public static void main(String[] args) throws IOException {
         var serverSettings = ServerSettings.fromEnvironment();
+        var authSettings = AuthSettings.fromEnvironment();
+        PaymentGateway paymentGateway = switch (PaymentSettings.fromEnvironment(serverSettings, authSettings)
+                .mode()) {
+            case SIMULATED -> new SimulatedPaymentGateway();
+        };
+        limitRequestTime();
         HttpServer server = HttpServer.create(new InetSocketAddress(serverSettings.host(), serverSettings.port()), 0);
 
         server.createContext("/health", new HealthHandler(DatabaseConnection::isAvailable));
@@ -92,7 +100,6 @@ public class Application {
 
         var authentication =
                 new AuthenticationService(new UserRepository(), new SessionRepository(), hasher, Clock.systemUTC());
-        var authSettings = AuthSettings.fromEnvironment();
         var guard = new SessionGuard(authentication, authSettings);
         AuthHandler authHandler = new AuthHandler(authentication, authSettings, throttle);
         server.createContext("/api/auth/login", authHandler);
@@ -105,7 +112,7 @@ public class Application {
         var checkoutSettings = CheckoutSettings.fromEnvironment();
         var orders = new OrderRepository(checkoutSettings);
         var orderHandler = new OrderHandler(orders, guard, checkoutSettings);
-        var paymentHandler = new PaymentHandler(new PaymentRepository(orders, new SimulatedPaymentGateway()), guard);
+        var paymentHandler = new PaymentHandler(new PaymentRepository(orders, paymentGateway), guard);
         server.createContext("/api/checkout", orderHandler);
         server.createContext("/api/orders", ordersRouter(orderHandler, paymentHandler));
         server.createContext("/api/admin/orders", new AdminOrderHandler(new AdminOrderRepository(orders), guard));
@@ -116,7 +123,7 @@ public class Application {
         var quotes = new QuoteRepository();
         var proposals = new ProposalRepository(ProposalSettings.fromEnvironment());
         var customOrders = new CustomOrderRepository(checkoutSettings);
-        var customOrderPayments = new CustomOrderPaymentRepository(new SimulatedPaymentGateway());
+        var customOrderPayments = new CustomOrderPaymentRepository(paymentGateway);
         var customerCustomOrders = new CustomOrderHandler(customOrders, customOrderPayments, guard, false);
         var adminCustomOrders = new CustomOrderHandler(customOrders, customOrderPayments, guard, true);
         server.createContext(
@@ -150,6 +157,13 @@ public class Application {
         server.start();
 
         System.out.println("Servidor iniciado em http://" + serverSettings.host() + ":" + serverSettings.port());
+    }
+
+    private static void limitRequestTime() {
+        if (System.getProperty("sun.net.httpserver.maxReqTime") == null)
+            System.setProperty("sun.net.httpserver.maxReqTime", "30");
+        if (System.getProperty("sun.net.httpserver.maxRspTime") == null)
+            System.setProperty("sun.net.httpserver.maxRspTime", "60");
     }
 
     private static PasswordResetService passwordResetService(PasswordHasher hasher) {
