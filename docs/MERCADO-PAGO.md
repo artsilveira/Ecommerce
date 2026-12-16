@@ -40,9 +40,12 @@ db/004-pagamento-mercado-pago.sql adiciona provider e provider_payment_id em pay
 
 1. Aplicar db/004 no banco da loja como proprietário.
 2. No IntelliJ, em Run > Edit Configurations > Environment variables: PAYMENT_MODE=MERCADO_PAGO, MERCADOPAGO_ACCESS_TOKEN com o Access Token de teste e SITE_URL=http://127.0.0.1:5173. Reiniciar Application.
-3. Fazer um pedido com retirada e clicar em "Pagar com Mercado Pago" numa janela anônima.
-4. Pagar com um cartão de teste do Mercado Pago, por exemplo Mastercard 5480 8328 0103 3311, CVV 123, validade 11/30, nome do titular APRO e CPF 12345678909. Com o nome OTHE o pagamento é recusado.
-5. Voltar para a loja pelo botão do Mercado Pago. O pedido aparece confirmado.
+3. Em Suas integrações > Contas de teste, criar uma conta de teste do tipo Comprador (país Brasil) e anotar o User ID.
+4. Numa janela anônima, fazer um pedido com retirada e clicar em "Pagar com Mercado Pago".
+5. Pagar com cartão sem entrar em conta: Mastercard 5480 8328 0103 3311, CVV 123, validade 11/30, nome do titular APRO, CPF 12345678909 e, no e-mail, o do comprador de teste (test_user_<User ID>@testuser.com). Com um e-mail ou uma conta real o Mercado Pago recusa com "Uma das partes com as quais você está tentando efetuar o pagamento é de teste". Com o nome OTHE o pagamento é recusado.
+6. Voltar para a loja (no PC não há volta automática; abrir SITE_URL/pagamento/{id}). O pedido aparece confirmado.
+
+Validado assim em 16/12/2026: pedido #9 pago com o cartão de teste e confirmado na volta, com a tentativa gravada como MERCADO_PAGO.
 
 No PC não há notificação (o Mercado Pago não alcança 127.0.0.1); a confirmação vem da consulta na volta ou do botão "Já paguei, atualizar status".
 
