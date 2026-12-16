@@ -22,7 +22,7 @@ class ProductRepositoryIntegrationTest {
                 "Integração exige DB_URL, DB_USER e DB_PASSWORD.");
 
         ProductRepository repository = new ProductRepository();
-        var initial = repository.findActivePage(1);
+        var initial = repository.findActivePage(new ProductFilter(1, null, null, ProductSort.ID, null, null));
         assumeTrue(!initial.items().isEmpty(), "Integração exige catálogo ativo.");
         var selected = initial.items().getFirst();
         var detail = repository.findActiveById(selected.id()).orElseThrow();
