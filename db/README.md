@@ -8,6 +8,7 @@ Os scripts desta pasta recriam a estrutura do banco casa_das_molduras do zero: t
 | 002-controle-de-versao.sql | Tabela schema_version, que registra os scripts já aplicados |
 | 003-sessao-por-inatividade.sql | Coluna sessions.last_seen_at, usada para encerrar sessões paradas |
 | 004-pagamento-mercado-pago.sql | Colunas payment_attempts.provider e provider_payment_id e a forma de pagamento WALLET (saldo do Mercado Pago) |
+| 005-encomendas-mercado-pago.sql | As mesmas colunas e a forma WALLET em custom_order_payments, para sinal e saldo pagos pelo Mercado Pago |
 
 Os scripts antigos de docs/*.sql já estão incluídos em 001-esquema-inicial.sql e ficam só como histórico.
 

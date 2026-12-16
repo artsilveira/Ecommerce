@@ -48,7 +48,7 @@ export function loadPaymentProvider() {
     })
   return providerRequest
 }
-export const paymentMethodLabel = (payment: PaymentAttempt) =>
+export const paymentMethodLabel = (payment: Pick<PaymentAttempt, 'paymentMethod' | 'provider'>) =>
   payment.paymentMethod === 'PIX'
     ? 'Pix'
     : payment.paymentMethod === 'WALLET'

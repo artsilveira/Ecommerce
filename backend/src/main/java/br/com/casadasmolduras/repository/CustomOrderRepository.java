@@ -584,7 +584,8 @@ public class CustomOrderRepository {
                 row.getString("status"),
                 row.getBigDecimal("amount"),
                 row.getString("failure_code"),
-                row.getObject("created_at", OffsetDateTime.class).toInstant().toString());
+                row.getObject("created_at", OffsetDateTime.class).toInstant().toString(),
+                row.getString("provider"));
     }
 
     public static LocalDate readyDate(OffsetDateTime start, int days) {

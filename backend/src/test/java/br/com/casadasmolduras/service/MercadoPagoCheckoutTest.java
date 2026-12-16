@@ -21,6 +21,29 @@ class MercadoPagoCheckoutTest {
     }
 
     @Test
+    void customOrderReferencesNameTheInstallment() {
+        assertEquals("encomenda-12-sinal", MercadoPagoCheckout.customReference(12, "DEPOSIT"));
+        assertEquals("encomenda-12-saldo", MercadoPagoCheckout.customReference(12, "BALANCE"));
+        assertEquals(
+                Optional.of(new MercadoPagoCheckout.CustomReference(12, "DEPOSIT")),
+                MercadoPagoCheckout.customReference("encomenda-12-sinal"));
+        assertEquals(
+                Optional.of(new MercadoPagoCheckout.CustomReference(12, "BALANCE")),
+                MercadoPagoCheckout.customReference("encomenda-12-saldo"));
+        for (String reference : new String[] {
+            null,
+            "",
+            "pedido-12",
+            "encomenda-12",
+            "encomenda-0-sinal",
+            "encomenda-012-sinal",
+            "encomenda-12-total",
+            "encomenda-12-sinal "
+        }) assertEquals(Optional.empty(), MercadoPagoCheckout.customReference(reference), String.valueOf(reference));
+        assertEquals(Optional.empty(), MercadoPagoCheckout.orderId("encomenda-12-sinal"));
+    }
+
+    @Test
     void onlyOwnReferencesPointToAnOrder() {
         assertEquals(Optional.of(9L), MercadoPagoCheckout.orderId("pedido-9"));
         assertEquals(Optional.of(1234L), MercadoPagoCheckout.orderId("pedido-1234"));

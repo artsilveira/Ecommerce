@@ -89,6 +89,7 @@ async function setup(page: Page, role = 'CUSTOMER', proposals: object = page1) {
     route.fulfill({ json: { user: { ...user, role }, csrfToken: 'csrf-approval' } }),
   )
   await page.route('**/api/categories', (route) => route.fulfill({ json: [] }))
+  await page.route('**/api/payments/settings', (route) => route.fulfill({ json: { provider: 'SIMULATED' } }))
   await page.route('**/api/products?*', (route) =>
     route.fulfill({ json: { items: [], page: 1, pageSize: 12, hasNext: false } }),
   )
@@ -336,6 +337,65 @@ test('cliente paga o sinal, a produção começa e depois paga o saldo', async (
   await expect(page.getByRole('status').filter({ hasText: 'Pagamento simulado recusado' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Pagar saldo' })).toBeVisible()
 })
+test('com Mercado Pago o cliente paga o sinal fora da loja e o retorno inicia a produção', async ({ page }) => {
+  await setup(page)
+  await page.route('**/api/payments/settings', (route) => route.fulfill({ json: { provider: 'MERCADO_PAGO' } }))
+  let approved = false
+  const syncs: string[] = []
+  const deposit = {
+    id: 40,
+    customOrderId: 31,
+    installment: 'DEPOSIT',
+    paymentMethod: 'CARD',
+    status: 'APPROVED',
+    amount: 103.25,
+    createdAt: '2026-12-15T14:00:00Z',
+    provider: 'MERCADO_PAGO',
+  }
+  const producing = {
+    ...order,
+    status: 'IN_PRODUCTION',
+    productionStartedAt: '2026-12-15T14:00:00Z',
+    expectedReadyDate: '2026-12-29',
+    payments: [deposit],
+  }
+  await page.route('**/api/custom-orders/31/payments/sync', (route) => {
+    syncs.push(route.request().headers()['x-csrf-token'])
+    expect(route.request().postData() ?? '').toBe('')
+    return route.fulfill({ json: approved ? producing : order })
+  })
+  await page.route('**/api/custom-orders/31/payments/checkout', (route) =>
+    route.fulfill({ status: 201, json: { checkoutUrl: 'https://pagamento.exemplo.test/checkout?pref_id=31' } }),
+  )
+  await page.route('**/api/custom-orders/31/payments/simulate', () => {
+    throw new Error('simulação não deve ser chamada')
+  })
+  await page.route('https://pagamento.exemplo.test/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<h1>Mercado Pago de teste</h1>' }),
+  )
+  await page.goto('/#custom-order/31')
+  await expect(page.getByRole('heading', { name: 'Pagar sinal com Mercado Pago' })).toBeVisible()
+  await expect(page.getByText('Valor do sinal:')).toContainText('103,25')
+  await expect(page.getByRole('button', { name: 'Simular pagamento do sinal' })).toHaveCount(0)
+  await expect.poll(() => syncs.length).toBe(1)
+  expect(syncs[0]).toBe('csrf-approval')
+  await page.getByRole('button', { name: 'Já paguei, atualizar status' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Ainda não recebemos a aprovação' })).toBeVisible()
+  await page.getByRole('button', { name: 'Pagar sinal com Mercado Pago' }).click()
+  await expect(page.getByRole('heading', { name: 'Mercado Pago de teste' })).toBeVisible()
+
+  approved = true
+  await page.goto('/pagamento/encomenda/31?collection_status=approved&external_reference=encomenda-31-sinal')
+  await expect(page).toHaveURL(/\/#custom-order\/31$/)
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Sinal aprovado pelo Mercado Pago. A produção da sua peça começou.' }),
+  ).toBeVisible()
+  await expect(page.getByText('Em produção', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText('Sinal · Aprovado · Cartão', { exact: true })).toBeVisible()
+  await expect(page.getByText(/^Tentativa 1 ·/)).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Pagar sinal com Mercado Pago' })).toHaveCount(0)
+})
+
 test('admin registra a próxima etapa com motivo e vê conflito quando a situação mudou', async ({ page }) => {
   await setup(page, 'ADMIN')
   const bodies: object[] = []
