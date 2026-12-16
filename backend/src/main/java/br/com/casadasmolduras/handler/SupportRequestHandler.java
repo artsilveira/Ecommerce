@@ -84,13 +84,18 @@ public class SupportRequestHandler implements HttpHandler {
                 return;
             }
             allow(exchange, admin ? "GET" : "GET, POST", "GET");
-            Long userId = user(exchange, false);
+            long userId = user(exchange, false);
             Map<String, String> params = params(query, admin ? Set.of("page", "status") : Set.of("page"));
             String page = params.getOrDefault("page", "1"), status = params.get("status");
             if (!page.matches("[1-9][0-9]{0,9}")
                     || Long.parseLong(page) > Integer.MAX_VALUE
                     || (status != null && !SupportRequestRepository.STATUSES.contains(status))) throw invalidQuery();
-            JsonResponse.send(exchange, 200, requests.list(userId, status, Integer.parseInt(page)));
+            JsonResponse.send(
+                    exchange,
+                    200,
+                    admin
+                            ? requests.listForAdmin(status, Integer.parseInt(page))
+                            : requests.listForCustomer(userId, Integer.parseInt(page)));
             return;
         }
         if (!path.startsWith(base + "/")) throw notFound();
@@ -111,7 +116,8 @@ public class SupportRequestHandler implements HttpHandler {
         }
         if (parts.length == 1) {
             allow(exchange, "GET", "GET");
-            JsonResponse.send(exchange, 200, requests.find(user(exchange, false), id));
+            long userId = user(exchange, false);
+            JsonResponse.send(exchange, 200, admin ? requests.findForAdmin(id) : requests.findForCustomer(userId, id));
             return;
         }
         if (!admin) throw notFound();
@@ -141,12 +147,8 @@ public class SupportRequestHandler implements HttpHandler {
         throw notFound();
     }
 
-    private Long user(HttpExchange exchange, boolean mutation) throws SQLException {
-        if (admin) {
-            guard.requireAdmin(exchange, mutation);
-            return null;
-        }
-        return guard.requireUser(exchange, mutation).id();
+    private long user(HttpExchange exchange, boolean mutation) throws SQLException {
+        return (admin ? guard.requireAdmin(exchange, mutation) : guard.requireUser(exchange, mutation)).id();
     }
 
     private static void allow(HttpExchange exchange, String header, String expected) {

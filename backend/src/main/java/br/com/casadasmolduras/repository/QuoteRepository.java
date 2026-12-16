@@ -66,7 +66,15 @@ public class QuoteRepository {
         }
     }
 
-    public QuoteDetail find(Long userId, long id) throws SQLException {
+    public QuoteDetail findForCustomer(long userId, long id) throws SQLException {
+        return find(userId, id);
+    }
+
+    public QuoteDetail findForAdmin(long id) throws SQLException {
+        return find(null, id);
+    }
+
+    protected QuoteDetail find(Long userId, long id) throws SQLException {
         try (Connection connection = open()) {
             return find(connection, userId, id);
         }
@@ -88,7 +96,15 @@ public class QuoteRepository {
         }
     }
 
-    public QuotePage list(Long userId, QuoteFilter filter) throws SQLException {
+    public QuotePage listForCustomer(long userId, QuoteFilter filter) throws SQLException {
+        return list(userId, filter);
+    }
+
+    public QuotePage listForAdmin(QuoteFilter filter) throws SQLException {
+        return list(null, filter);
+    }
+
+    protected QuotePage list(Long userId, QuoteFilter filter) throws SQLException {
         String sql = SELECT + " WHERE 1=1" + (userId == null ? "" : " AND q.user_id = ?")
                 + (filter.status() == null ? "" : " AND q.status = ?") + " ORDER BY q.id DESC LIMIT 21 OFFSET ?";
         try (Connection connection = open();

@@ -119,7 +119,15 @@ public class SupportRequestRepository {
         }
     }
 
-    public SupportRequest find(Long userId, long id) throws SQLException {
+    public SupportRequest findForCustomer(long userId, long id) throws SQLException {
+        return find(userId, id);
+    }
+
+    public SupportRequest findForAdmin(long id) throws SQLException {
+        return find(null, id);
+    }
+
+    protected SupportRequest find(Long userId, long id) throws SQLException {
         try (Connection connection = open()) {
             connection.setReadOnly(true);
             connection.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
@@ -160,7 +168,15 @@ public class SupportRequestRepository {
         }
     }
 
-    public SupportRequestPage list(Long userId, String status, int page) throws SQLException {
+    public SupportRequestPage listForCustomer(long userId, int page) throws SQLException {
+        return list(userId, null, page);
+    }
+
+    public SupportRequestPage listForAdmin(String status, int page) throws SQLException {
+        return list(null, status, page);
+    }
+
+    protected SupportRequestPage list(Long userId, String status, int page) throws SQLException {
         String sql = "SELECT id FROM public.support_requests WHERE 1=1" + (userId == null ? "" : " AND user_id = ?")
                 + (status == null ? "" : " AND status = ?") + " ORDER BY id DESC LIMIT 21 OFFSET ?";
         try (Connection connection = open()) {

@@ -230,13 +230,29 @@ public class CustomOrderRepository {
         }
     }
 
-    public CustomOrder find(Long userId, long id) throws SQLException {
+    public CustomOrder findForCustomer(long userId, long id) throws SQLException {
+        return find(userId, id);
+    }
+
+    public CustomOrder findForAdmin(long id) throws SQLException {
+        return find(null, id);
+    }
+
+    protected CustomOrder find(Long userId, long id) throws SQLException {
         try (Connection connection = open()) {
             return detail(connection, userId, id);
         }
     }
 
-    public CustomOrder findByQuote(Long userId, long quoteId) throws SQLException {
+    public CustomOrder findByQuoteForCustomer(long userId, long quoteId) throws SQLException {
+        return findByQuote(userId, quoteId);
+    }
+
+    public CustomOrder findByQuoteForAdmin(long quoteId) throws SQLException {
+        return findByQuote(null, quoteId);
+    }
+
+    protected CustomOrder findByQuote(Long userId, long quoteId) throws SQLException {
         try (Connection connection = open()) {
             connection.setReadOnly(true);
             connection.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
@@ -288,7 +304,15 @@ public class CustomOrderRepository {
         }
     }
 
-    public CustomOrderPage list(Long userId, String status, int page) throws SQLException {
+    public CustomOrderPage listForCustomer(long userId, int page) throws SQLException {
+        return list(userId, null, page);
+    }
+
+    public CustomOrderPage listForAdmin(String status, int page) throws SQLException {
+        return list(null, status, page);
+    }
+
+    protected CustomOrderPage list(Long userId, String status, int page) throws SQLException {
         try (Connection connection = open()) {
             connection.setReadOnly(true);
             connection.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);

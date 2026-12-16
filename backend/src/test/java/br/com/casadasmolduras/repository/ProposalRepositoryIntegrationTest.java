@@ -114,7 +114,7 @@ class ProposalRepositoryIntegrationTest {
         assertEquals(
                 Duration.ofDays(7),
                 Duration.between(Instant.parse(proposal.createdAt()), Instant.parse(proposal.validUntil())));
-        assertEquals("RESPONDED", quotes.find(customer, id).status());
+        assertEquals("RESPONDED", quotes.findForCustomer(customer, id).status());
         var changedSettings = repository(new ProposalSettings(2, new BigDecimal("25.00")));
         var replay = changedSettings.publish(actor, id, request(0));
         assertTrue(replay.replayed());
@@ -128,8 +128,8 @@ class ProposalRepositoryIntegrationTest {
                 new ProposalRequest(0, "Especificação diferente", request(0).components(), 5);
         business("PROPOSAL_REVISION_CHANGED", () -> proposals.publish(actor, id, changed));
         assertEquals(2, number("SELECT count(*) FROM quote_revisions WHERE quote_id=?", id));
-        business("QUOTE_NOT_FOUND", () -> proposals.list(actor, id, 1));
-        assertEquals(2, proposals.list(customer, id, 1).latestRevision());
+        business("QUOTE_NOT_FOUND", () -> proposals.listForCustomer(actor, id, 1));
+        assertEquals(2, proposals.listForCustomer(customer, id, 1).latestRevision());
     }
 
     @Test
@@ -194,7 +194,7 @@ class ProposalRepositoryIntegrationTest {
             var error = assertThrows(SQLException.class, () -> proposals.publish(actor, id, request(0)));
             assertEquals("P0001", error.getSQLState());
             assertEquals(0, number("SELECT count(*) FROM quote_revisions WHERE quote_id=?", id));
-            assertEquals("RECEIVED", quotes.find(customer, id).status());
+            assertEquals("RECEIVED", quotes.findForCustomer(customer, id).status());
         } finally {
             sql("DROP TRIGGER reject_proposal_response ON public.quotes; DROP FUNCTION reject_proposal_response()");
         }
@@ -209,12 +209,15 @@ class ProposalRepositoryIntegrationTest {
                 "UPDATE quote_revisions SET created_at=statement_timestamp()-interval '8 days',valid_until=statement_timestamp()-interval '1 day' WHERE quote_id="
                         + id);
         assertTrue(proposals.expire() >= 1);
-        assertEquals("EXPIRED", quotes.find(customer, id).status());
-        assertTrue(proposals.list(customer, id, 1).items().getFirst().expired());
+        assertEquals("EXPIRED", quotes.findForCustomer(customer, id).status());
+        assertTrue(proposals.listForCustomer(customer, id, 1).items().getFirst().expired());
         proposals.publish(actor, id, request(1));
         proposals.expire();
-        assertEquals("RESPONDED", quotes.find(customer, id).status(), "Expired old version cannot expire the renewal");
-        var current = proposals.list(customer, id, 1);
+        assertEquals(
+                "RESPONDED",
+                quotes.findForCustomer(customer, id).status(),
+                "Expired old version cannot expire the renewal");
+        var current = proposals.listForCustomer(customer, id, 1);
         assertFalse(current.items().getFirst().expired());
         assertTrue(current.items().getLast().expired());
         for (String status : List.of("APPROVED", "CANCELLED")) {
@@ -245,18 +248,18 @@ class ProposalRepositoryIntegrationTest {
             }
             lock.commit();
         }
-        assertEquals("RESPONDED", quotes.find(customer, id).status());
+        assertEquals("RESPONDED", quotes.findForCustomer(customer, id).status());
         proposals.publish(actor, id, request(1));
         proposals.expire();
-        assertEquals("RESPONDED", quotes.find(customer, id).status());
+        assertEquals("RESPONDED", quotes.findForCustomer(customer, id).status());
     }
 
     @Test
     void versionPaginationLegacyCostsAndRuntimePermissionsRemainCorrect() throws Exception {
         long id = quote();
         for (int i = 0; i < 11; i++) proposals.publish(actor, id, request(i));
-        var first = proposals.list(null, id, 1);
-        var second = proposals.list(customer, id, 2);
+        var first = proposals.listForAdmin(id, 1);
+        var second = proposals.listForCustomer(customer, id, 2);
         assertEquals(11, first.latestRevision());
         assertEquals(10, first.items().size());
         assertTrue(first.hasNext());
@@ -268,7 +271,7 @@ class ProposalRepositoryIntegrationTest {
                 "INSERT INTO quote_revisions(quote_id,created_by,revision_number,specifications,cost_breakdown,production_price,production_days) VALUES (?,?,1,'Espelho dourado','Moldura 108; espelho 63; fundo 10.50; montagem 25',206.50,10) RETURNING id",
                 legacy,
                 actor);
-        var old = proposals.list(customer, legacy, 1).items().getFirst();
+        var old = proposals.listForCustomer(customer, legacy, 1).items().getFirst();
         assertTrue(old.components().isEmpty());
         assertNotNull(old.legacyCostBreakdown());
         assertEquals(

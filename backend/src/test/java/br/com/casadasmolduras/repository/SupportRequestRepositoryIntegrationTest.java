@@ -264,13 +264,13 @@ class SupportRequestRepositoryIntegrationTest {
         assertEquals(created.request().id(), support.findByKey(customer, key).id());
         business(
                 "SUPPORT_REQUEST_NOT_FOUND",
-                () -> support.find(other, created.request().id()));
+                () -> support.findForCustomer(other, created.request().id()));
         assertEquals(
-                "Carla", support.find(null, created.request().id()).customer().name());
-        assertTrue(support.list(customer, null, 1).items().stream().allMatch(item -> item.customer() == null));
-        assertTrue(support.list(null, "OPEN", 1).items().stream()
+                "Carla", support.findForAdmin(created.request().id()).customer().name());
+        assertTrue(support.listForCustomer(customer, 1).items().stream().allMatch(item -> item.customer() == null));
+        assertTrue(support.listForAdmin("OPEN", 1).items().stream()
                 .anyMatch(item -> item.id() == created.request().id()));
-        assertTrue(support.list(other, null, 1).items().isEmpty());
+        assertTrue(support.listForCustomer(other, 1).items().isEmpty());
         long cancellation = open(customer, confirmed, null, "CANCELLATION", UUID.randomUUID())
                 .request()
                 .id();
@@ -354,7 +354,7 @@ class SupportRequestRepositoryIntegrationTest {
         business("CUSTOM_ORDER_NOT_FOUND", () -> customOrders.cancel(other, unpaid));
         long adminCancelled = customOrder(false);
         assertEquals(
-                List.of("CANCELLED"), customOrders.find(null, adminCancelled).allowedTransitions());
+                List.of("CANCELLED"), customOrders.findForAdmin(adminCancelled).allowedTransitions());
         assertEquals(
                 "CANCELLED",
                 customOrders
@@ -376,7 +376,7 @@ class SupportRequestRepositoryIntegrationTest {
         var decided = support.decide(actor, request, UUID.randomUUID(), refund("OPEN", false));
         assertEquals("CANCELLED", decided.request().target().status());
         assertEquals(new BigDecimal("103.25"), decided.request().target().refunded());
-        var order = customOrders.find(customer, paid);
+        var order = customOrders.findForCustomer(customer, paid);
         assertEquals("CANCELLED", order.status());
         assertEquals(1, order.refunds().size());
         assertEquals("IN_PRODUCTION", order.history().getLast().previousStatus());

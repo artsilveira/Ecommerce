@@ -84,7 +84,15 @@ public class ProposalRepository {
         }
     }
 
-    public ProposalPage list(Long userId, long quoteId, int page) throws SQLException {
+    public ProposalPage listForCustomer(long userId, long quoteId, int page) throws SQLException {
+        return list(userId, quoteId, page);
+    }
+
+    public ProposalPage listForAdmin(long quoteId, int page) throws SQLException {
+        return list(null, quoteId, page);
+    }
+
+    protected ProposalPage list(Long userId, long quoteId, int page) throws SQLException {
         expire();
         try (Connection connection = open()) {
             connection.setReadOnly(true);

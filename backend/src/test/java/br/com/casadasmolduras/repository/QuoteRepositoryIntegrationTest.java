@@ -82,9 +82,9 @@ class QuoteRepositoryIntegrationTest {
         var changed = new QuoteRequest(
                 "FRAME", new BigDecimal("31"), new BigDecimal("40"), "INTERNAL", "Preto", true, "Arte física.");
         business("QUOTE_IDEMPOTENCY_CONFLICT", () -> quotes.create(customer, key, changed));
-        business("QUOTE_NOT_FOUND", () -> quotes.find(other, id));
+        business("QUOTE_NOT_FOUND", () -> quotes.findForCustomer(other, id));
         business("QUOTE_NOT_FOUND", () -> quotes.findByKey(other, key));
-        assertEquals(id, quotes.find(null, id).id(), "Administrative query can inspect any owner");
+        assertEquals(id, quotes.findForAdmin(id).id(), "Administrative query can inspect any owner");
         var second = quotes.create(other, key, request);
         assertNotEquals(id, second.quote().id(), "Idempotency is scoped by user");
     }
@@ -119,8 +119,8 @@ class QuoteRepositoryIntegrationTest {
     @Test
     void paginationIsolationAndFiltersAreAppliedBeforeLimit() throws Exception {
         for (int i = 0; i < 22; i++) quotes.create(other, UUID.randomUUID(), request());
-        var first = quotes.list(other, new QuoteFilter(1, "RECEIVED"));
-        var second = quotes.list(other, new QuoteFilter(2, "RECEIVED"));
+        var first = quotes.listForCustomer(other, new QuoteFilter(1, "RECEIVED"));
+        var second = quotes.listForCustomer(other, new QuoteFilter(2, "RECEIVED"));
         assertEquals(20, first.items().size());
         assertTrue(first.hasNext());
         assertTrue(second.items().size() >= 2);
@@ -130,12 +130,15 @@ class QuoteRepositoryIntegrationTest {
                         quote.customer().id() == other && quote.status().equals("RECEIVED")));
         assertEquals(
                 0,
-                quotes.list(other, new QuoteFilter(Integer.MAX_VALUE, null))
+                quotes.listForCustomer(other, new QuoteFilter(Integer.MAX_VALUE, null))
                         .items()
                         .size());
         assertEquals(
-                0, quotes.list(other, new QuoteFilter(1, "APPROVED")).items().size());
-        assertTrue(quotes.list(null, new QuoteFilter(1, null)).items().size() >= 20);
+                0,
+                quotes.listForCustomer(other, new QuoteFilter(1, "APPROVED"))
+                        .items()
+                        .size());
+        assertTrue(quotes.listForAdmin(new QuoteFilter(1, null)).items().size() >= 20);
     }
 
     @Test
@@ -144,7 +147,7 @@ class QuoteRepositoryIntegrationTest {
             INSERT INTO quotes(user_id,product_type,width_cm,height_cm,measurement_reference,desired_finish,requires_printing,notes)
             VALUES (?,'MIRROR',120,70,'EXTERNAL','Dourado',false,'') RETURNING id
             """, customer);
-        var detail = quotes.find(customer, legacy);
+        var detail = quotes.findForCustomer(customer, legacy);
         assertEquals("", detail.notes());
         assertTrue(detail.requiresManualReview());
         assertNull(detail.cancellationReason());
