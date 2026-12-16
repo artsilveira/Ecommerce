@@ -155,12 +155,14 @@ export default function PaymentPanel({
         <>
           <p className="eyebrow">Pagamento</p>
           <h2 id="payment-title" className="display-title mt-3 text-2xl">
-            Pagar com Mercado Pago
+            {order.status === 'PENDING_PAYMENT' ? 'Pagar com Mercado Pago' : 'Pagamento pelo Mercado Pago'}
           </h2>
-          <p className="mt-4 text-sm leading-relaxed text-stone-600">
-            Você vai para a página do Mercado Pago para pagar com Pix ou cartão. Os dados do cartão ficam só com o
-            Mercado Pago. O pedido é confirmado assim que o pagamento for aprovado.
-          </p>
+          {order.status === 'PENDING_PAYMENT' && (
+            <p className="mt-4 text-sm leading-relaxed text-stone-600">
+              Você vai para a página do Mercado Pago para pagar com Pix ou cartão. Os dados do cartão ficam só com o
+              Mercado Pago. O pedido é confirmado assim que o pagamento for aprovado.
+            </p>
+          )}
         </>
       ) : (
         <>
@@ -266,14 +268,14 @@ export default function PaymentPanel({
         </div>
       ) : history.data?.length ? (
         <ul className="mt-4">
-          {history.data.map((payment) => (
+          {history.data.map((payment, index) => (
             <li key={payment.id} className="payment-attempt">
               <div>
                 <strong className="text-sm">
                   {payment.status === 'APPROVED' ? 'Aprovado' : 'Recusado'} · {paymentMethodLabel(payment)}
                 </strong>
                 <p className="mt-2 text-xs text-stone-600">
-                  Tentativa #{payment.id} · {orderDate(payment.createdAt)}
+                  Tentativa {history.data!.length - index} · {orderDate(payment.createdAt)}
                 </p>
                 {payment.status === 'DECLINED' && (
                   <p className="mt-2 text-xs text-stone-600">

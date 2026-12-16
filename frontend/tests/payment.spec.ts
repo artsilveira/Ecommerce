@@ -239,4 +239,6 @@ test('com Mercado Pago o cliente vai para o pagamento e o retorno confirma o ped
   await expect(page.getByRole('status').filter({ hasText: /^Confirmado$/ })).toBeVisible()
   await expect(page.getByText('Aprovado · Cartão', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Pagar com Mercado Pago' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Pagamento pelo Mercado Pago' })).toBeVisible()
+  await expect(page.getByText(/^Tentativa 1 ·/)).toBeVisible()
 })
