@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { registerCustomer } from './auth'
 import type { Auth } from './auth'
 
-function PasswordField({ id, label, value, onChange, registration = false, hint }: {
+export function PasswordField({ id, label, value, onChange, registration = false, hint }: {
   id: string; label: string; value: string; onChange: (value: string) => void;
   registration?: boolean; hint?: string;
 }) {
@@ -85,6 +85,7 @@ export default function Account({ auth, mode, checkoutReturn = false }: { auth: 
             <label className="filter-label" htmlFor="account-email">Email<input id="account-email" className="field" name="email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={event => setEmail(event.target.value)} /></label>
             <PasswordField id="account-password" label="Senha" value={password} onChange={setPassword} registration={isRegister} hint={isRegister ? 'De 15 a 128 caracteres. Você pode usar uma frase; espaços são preservados.' : undefined} />
             {isRegister && <PasswordField id="account-confirmation" label="Confirmar senha" value={confirmation} onChange={setConfirmation} registration />}
+            {!isRegister && <a className="text-link -mt-2 justify-self-start text-sm" href="#forgot-password">Esqueci minha senha</a>}
             <button className="button mt-1 w-full" type="submit">{busy ? (isRegister ? 'Criando conta…' : 'Entrando…') : (isRegister ? 'Criar conta' : 'Entrar')}</button>
           </fieldset></form>
           <p className="mt-7 text-center text-sm text-stone-600">{isRegister ? 'Já tem uma conta?' : 'Ainda não tem uma conta?'} <a className="text-link font-semibold" href={isRegister ? (checkoutReturn ? '#login/checkout' : '#login') : (checkoutReturn ? '#register/checkout' : '#register')}>{isRegister ? 'Entrar' : 'Cadastre-se'}</a></p>

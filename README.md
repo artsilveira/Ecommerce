@@ -8,6 +8,7 @@ Ecommerce de molduras, quadros e espelhos com backend Java sem framework web, pe
 - Configuração de conexão por variáveis de ambiente.
 - POST /api/auth/register com validação e hashing Argon2id.
 - Login, usuário autenticado e logout com sessão PostgreSQL, cookie HttpOnly e CSRF.
+- Recuperação de senha por link de uso único enviado por email simulado.
 - Modelo e repositório de categorias ativas.
 - Verificação manual de consulta ao banco por DatabaseConnectionTest.
 - Servidor HTTP local com GET /health e resposta textual OK.
@@ -141,6 +142,10 @@ O exemplo efetua uma gravação no banco configurado. Repetição com o mesmo em
 POST /api/auth/login recebe email e password e retorna user e csrfToken, com cookie HttpOnly de oito horas. GET /api/auth/me consulta a sessão e retorna os dados públicos atuais do usuário. POST /api/auth/logout exige o cookie e X-CSRF-Token e retorna 204 após revogar a sessão.
 
 Configuração, contrato de erros, proteção de origem, atributos de cookie e teste PowerShell completo estão em [docs/AUTHENTICATION.md](docs/AUTHENTICATION.md). Aplicar as permissões de login/sessões de [docs/DATABASE-ACCESS.md](docs/DATABASE-ACCESS.md) pelo pgAdmin antes do teste com ecommerce_app.
+
+## Recuperação de senha
+
+Na tela de login, Esqueci minha senha envia um link válido por 30 minutos e de uso único. A resposta é sempre a mesma, exista ou não a conta, e há limite de três pedidos por hora. O email é simulado: cada mensagem vira um arquivo .eml na pasta outbox/ do diretório de execução, configurável por MAIL_OUTBOX_DIR. Ao salvar a nova senha, todas as sessões da conta são encerradas. Ativação local: executar [docs/PASSWORD-RESET-SETUP.sql](docs/PASSWORD-RESET-SETUP.sql) no pgAdmin como proprietário e reiniciar Application. Contrato em [docs/PASSWORD-RESET.md](docs/PASSWORD-RESET.md).
 
 ## Frontend do catálogo
 

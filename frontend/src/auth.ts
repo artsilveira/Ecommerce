@@ -22,6 +22,9 @@ async function authRequest<T>(path: string, options: RequestInit = {}): Promise<
     const code = body.error ?? 'UNKNOWN_ERROR'
     const message = response.status === 401 ? 'Email ou senha inválidos, ou sessão expirada.'
       : code === 'EMAIL_ALREADY_REGISTERED' ? 'Este email já está cadastrado. Entre na sua conta.'
+      : code === 'INVALID_RESET_TOKEN' ? 'Este link de redefinição é inválido, já foi usado ou expirou. Solicite um novo link.'
+      : code === 'INVALID_PASSWORD' ? 'A nova senha deve conter de 15 a 128 caracteres e não pode conter apenas espaços.'
+      : code === 'INVALID_PASSWORD_RESET' ? 'Confira o email informado e tente novamente.'
       : response.status === 403 ? 'Não foi possível validar a sessão. Atualize a página e tente novamente.'
       : response.status === 400 ? 'Confira os dados informados. O cadastro exige nome, email válido e senha de 15 a 128 caracteres.'
       : 'Não foi possível concluir a operação. Tente novamente em instantes.'
@@ -37,6 +40,14 @@ const jsonOptions = (body: object): RequestInit => ({
 
 export function registerCustomer(name: string, email: string, password: string) {
   return authRequest<User>('register', jsonOptions({ name, email, password }))
+}
+
+export function requestPasswordReset(email: string) {
+  return authRequest<{ message: string }>('password-reset/request', jsonOptions({ email }))
+}
+
+export function confirmPasswordReset(token: string, password: string) {
+  return authRequest<{ message: string }>('password-reset/confirm', jsonOptions({ token, password }))
 }
 
 export function useAuth() {

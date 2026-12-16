@@ -34,6 +34,11 @@ import br.com.casadasmolduras.handler.CategoryHandler;
 import br.com.casadasmolduras.handler.ProductHandler;
 import br.com.casadasmolduras.handler.RegisterHandler;
 import br.com.casadasmolduras.handler.AuthHandler;
+import br.com.casadasmolduras.handler.PasswordResetHandler;
+import br.com.casadasmolduras.config.PasswordResetSettings;
+import br.com.casadasmolduras.mail.OutboxMailer;
+import br.com.casadasmolduras.repository.PasswordResetRepository;
+import br.com.casadasmolduras.service.PasswordResetService;
 import br.com.casadasmolduras.config.AuthSettings;
 import br.com.casadasmolduras.repository.SessionRepository;
 import br.com.casadasmolduras.service.AuthenticationService;
@@ -73,6 +78,10 @@ public class Application {
         server.createContext("/api/auth/login", authHandler);
         server.createContext("/api/auth/me", authHandler);
         server.createContext("/api/auth/logout", authHandler);
+        var resetSettings = PasswordResetSettings.fromEnvironment();
+        var passwordReset = new PasswordResetService(new UserRepository(), new PasswordResetRepository(), new PasswordHasher(),
+            new OutboxMailer(resetSettings.outbox(), resetSettings.from(), Clock.systemDefaultZone()), resetSettings, Executors.newVirtualThreadPerTaskExecutor());
+        server.createContext("/api/auth/password-reset", new PasswordResetHandler(passwordReset, authSettings));
 
         var checkoutSettings = CheckoutSettings.fromEnvironment();
         var orders = new OrderRepository(checkoutSettings);

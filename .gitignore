@@ -17,6 +17,9 @@
 !.env.example
 *.local.properties
 
+# Simulated email outbox
+outbox/
+
 # Frontend dependencies
 node_modules/
 dist/
