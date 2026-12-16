@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 
 const admin = { id: 7, name: 'Operador', email: 'operador@exemplo.test', role: 'ADMIN' }
 const session = { user: admin, csrfToken: 'csrf-inventory' }
-const item = { variantId: 11, productId: 1, productName: 'Moldura Essencial', sku: 'ESSENTIAL-BLACK', finish: 'Preto fosco', productActive: true, variantActive: true, categoryActive: true, stockQuantity: 5, reservedQuantity: 3, availableQuantity: 2, lowStock: true }
+const item = { variantId: 11, productId: 1, productName: 'Moldura Essencial', sku: 'ESSENTIAL-BLACK', finish: 'Preto fosco', price: 59.9, productActive: true, variantActive: true, categoryActive: true, stockQuantity: 5, reservedQuantity: 3, availableQuantity: 2, lowStock: true }
 const detail = { item, history: [{ id: 1, movementType: 'INITIAL_STOCK', stockDelta: 5, reservedDelta: 0, reason: 'Abertura do estoque.', createdAt: '2026-12-15T12:00:00Z' }], hasMoreHistory: false }
 async function setup(page: Page, role = 'ADMIN') {
   await page.route('**/api/auth/me', route => route.fulfill({ json: { ...session, user: { ...admin, role } } }))

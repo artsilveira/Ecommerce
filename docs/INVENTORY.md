@@ -6,7 +6,7 @@ Revisão: 15/12/2026. API, interface, testes e configuração da instância loca
 
 Consulta de estoque por SKU, busca por nome/SKU, paginação, alerta de disponível inferior a três unidades, histórico e ajustes físicos com motivo e responsável. Inclui produtos, categorias e variações inativos para conferência operacional. Não altera a publicação no catálogo.
 
-Este incremento implementa ajustes de entrada/saída, identificados como ADJUSTMENT. Venda de balcão, alteração de preços, reposição vinculada a fornecedor, reembolso e devolução com inspeção permanecem fora desta operação. Ajuste não cria pedido, pagamento ou movimento SALE.
+Este incremento implementa ajustes de entrada/saída, identificados como ADJUSTMENT. Alteração de preços, reposição vinculada a fornecedor, reembolso e devolução com inspeção permanecem fora desta operação. Venda de balcão está em [COUNTER-SALES.md](COUNTER-SALES.md). Ajuste não cria pedido, pagamento ou movimento SALE.
 
 A aplicação utiliza product_variants e stock_movements existentes, sem DDL ou migrações de inicialização.
 

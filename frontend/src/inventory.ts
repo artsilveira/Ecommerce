@@ -1,5 +1,5 @@
 export interface InventoryItem {
-  variantId: number; productId: number; productName: string; sku: string; finish: string;
+  variantId: number; productId: number; productName: string; sku: string; finish: string; price: number;
   productActive: boolean; variantActive: boolean; categoryActive: boolean;
   stockQuantity: number; reservedQuantity: number; availableQuantity: number; lowStock: boolean;
 }
@@ -29,6 +29,6 @@ export function saveAdjustment(userId: number, variantId: string, stockDelta: nu
 export function clearAdjustment(userId: number, variantId: string) { sessionStorage.removeItem(name(userId, variantId)) }
 export const movementNames: Record<string, string> = {
   INITIAL_STOCK: 'Estoque inicial', RESTOCK: 'Reposição', RESERVATION: 'Reserva',
-  RESERVATION_RELEASE: 'Liberação de reserva', SALE: 'Venda', RETURN: 'Devolução', ADJUSTMENT: 'Ajuste administrativo',
+  RESERVATION_RELEASE: 'Liberação de reserva', SALE: 'Venda', RETURN: 'Devolução', ADJUSTMENT: 'Ajuste administrativo', COUNTER_SALE: 'Venda de balcão',
 }
 export const signedQuantity = (value: number) => value > 0 ? `+${value}` : String(value)

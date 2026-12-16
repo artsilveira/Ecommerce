@@ -15,6 +15,7 @@ Ecommerce de molduras, quadros e espelhos com backend Java sem framework web, pe
 - GET /api/products com busca, categoria, preço, medidas, acabamento, ordenação e paginação.
 - GET /api/products/{id} com descrição, variações e imagens.
 - Cadastro administrativo de categorias, produtos, variações e imagens em /api/admin/catalog.
+- Vendas de balcão em /api/admin/counter-sales.
 
 O endpoint de saúde verifica a resposta do servidor HTTP. Frontend, autenticação, carrinho, checkout, pagamento simulado e operação administrativa de pedidos estão implementados. Gestão de estoque com consulta, histórico e ajustes auditados implementada e configurada na instância local; contrato em docs/INVENTORY.md.
 
@@ -179,6 +180,10 @@ Cliente paga por simulação o sinal, que inicia a produção e define a previs�
 ## Administração do catálogo
 
 ADMIN cadastra e edita categorias, produtos, variações e imagens. Produto nasce fora do catálogo e vai à venda com ao menos uma variação ativa; nada é excluído, apenas desativado. Estoque inicial da variação gera movimento INITIAL_STOCK. Ativação local: executar [docs/CATALOG-ADMIN-GRANTS.sql](docs/CATALOG-ADMIN-GRANTS.sql) no pgAdmin como proprietário e reiniciar Application. Contrato em [docs/CATALOG-ADMIN.md](docs/CATALOG-ADMIN.md).
+
+## Vendas de balcão
+
+ADMIN registra vendas feitas na loja com busca por produto ou SKU, forma de pagamento e cliente opcional. A venda baixa o estoque uma única vez, respeita as reservas dos pedidos online e gera movimentos COUNTER_SALE. Ativação local: executar [docs/COUNTER-SALES-SETUP.sql](docs/COUNTER-SALES-SETUP.sql) no pgAdmin como proprietário e reiniciar Application. Contrato em [docs/COUNTER-SALES.md](docs/COUNTER-SALES.md).
 
 ## Atendimento, cancelamento e reembolso
 
