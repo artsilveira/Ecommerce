@@ -4,7 +4,7 @@ Ecommerce de molduras, quadros e espelhos com backend Java sem framework web, pe
 
 ## Implementação atual
 
-- Projeto Maven com Java 27 e driver PostgreSQL JDBC 42.7.14.
+- Projeto Maven com Java 25 e driver PostgreSQL JDBC 42.7.15.
 - Configuração de conexão por variáveis de ambiente.
 - POST /api/auth/register com validação e hashing Argon2id.
 - Login, usuário autenticado e logout com sessão PostgreSQL, cookie HttpOnly e CSRF.
@@ -30,7 +30,7 @@ O endpoint de saúde verifica a resposta do servidor HTTP. Frontend, autenticaç
 
 ## Execução local
 
-Requisitos: JDK 27, Maven ou Maven integrado do IntelliJ IDEA e PostgreSQL com o banco casa_das_molduras provisionado manualmente pelo pgAdmin 4.
+Requisitos: JDK 25 ou mais recente, Maven 3.9 ou Maven integrado do IntelliJ IDEA e PostgreSQL com o banco casa_das_molduras provisionado manualmente pelo pgAdmin 4.
 
 Abrir backend/pom.xml como projeto Maven e sincronizar as dependências. Configurar as variáveis nas execuções de DatabaseConnectionTest e Application:
 
@@ -50,7 +50,7 @@ GET /api/categories retorna HTTP 200 e uma lista JSON com id, name e slug das ca
 
 Métodos diferentes de GET recebem HTTP 405 com Allow: GET. Sufixos de caminho como /api/categories/123 recebem HTTP 404. Falha de banco ou configuração retorna HTTP 500 com mensagem genérica; detalhes ficam no log do servidor. Respostas da rota usam application/json; charset=UTF-8.
 
-Serialização JSON: Gson 2.14.0. Após alterar pom.xml, recarregar o projeto Maven no IntelliJ e reiniciar Application. A configuração de execução precisa conter DB_URL, DB_USER e DB_PASSWORD; variáveis de outra configuração não são herdadas automaticamente.
+Serialização JSON: Gson 2.15.0. Após alterar pom.xml, recarregar o projeto Maven no IntelliJ e reiniciar Application. A configuração de execução precisa conter DB_URL, DB_USER e DB_PASSWORD; variáveis de outra configuração não são herdadas automaticamente.
 
 ## API de produtos
 
@@ -100,7 +100,7 @@ Testes JUnit 5 em backend/src/test/java verificam o contrato HTTP com servidor l
 
 Integração contínua em .github/workflows/ci.yml: a cada push no master e em cada pull request, o GitHub Actions sobe um PostgreSQL 18 vazio, cria os bancos de teste pelos scripts de db/, executa mvn test e confere que nenhum teste de banco foi ignorado. O frontend é compilado e passa pelos testes Playwright. Nenhuma credencial ou dado da loja é usado.
 
-Execução pelo Maven: no diretório backend, executar mvn test ou usar a janela Maven do IntelliJ, Lifecycle → test. Após a alteração do pom.xml, recarregar o projeto Maven. Dependências de teste: JUnit Jupiter 5.13.4 e Maven Surefire 3.5.4.
+Execução pelo Maven: no diretório backend, executar mvn test ou usar a janela Maven do IntelliJ, Lifecycle → test. Após a alteração do pom.xml, recarregar o projeto Maven. Dependências de teste: JUnit Jupiter 5.14.5 e Maven Surefire 3.7.0. As versões de todos os plugins do Maven ficam fixas no pom.xml, e o build recusa JDK anterior ao 25 ou Maven anterior ao 3.9. Logs do Password4j seguem para o java.util.logging pelo slf4j-jdk14.
 
 Teste de integração PostgreSQL: ProductRepositoryIntegrationTest executa apenas consultas SELECT no catálogo existente. Configurar DB_URL, DB_USER e DB_PASSWORD na execução do teste e manter dados estáveis durante a execução. A verificação compara filtros combinados, preço mínimo e disponibilidade com os detalhes das variações e confere ordenação por preço/desempate por ID. Sem credenciais ou catálogo ativo, a execução é marcada como abortada por pré-condição, sem falha. O teste não cria estrutura, não carrega dados e não modifica estoque.
 

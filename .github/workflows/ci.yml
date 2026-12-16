@@ -28,7 +28,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '27'
+          java-version: '25'
           cache: maven
       - name: Criar bancos de teste a partir de db/
         env:
