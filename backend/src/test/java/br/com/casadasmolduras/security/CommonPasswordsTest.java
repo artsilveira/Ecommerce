@@ -17,6 +17,9 @@ class CommonPasswordsTest {
     void repetitiveOrStoreNamePasswordsAreWeak() {
         assertTrue(CommonPasswords.weak("abababababababab"));
         assertTrue(CommonPasswords.weak("Casa das Molduras 2026"));
+        assertTrue(CommonPasswords.weak("senha123senha123"));
+        assertTrue(CommonPasswords.weak("1234567890abcdef"));
+        assertTrue(CommonPasswords.weak("zyxwvutsrqponmlk"));
     }
 
     @Test

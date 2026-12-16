@@ -23,12 +23,30 @@ public final class CommonPasswords {
         if (normalized.codePoints().distinct().count() < 5) return true;
         String compact = normalized.replaceAll("[^\\p{L}\\p{N}]", "");
         if (compact.contains("casadasmolduras")) return true;
+        if (repeated(compact) || sequential(compact)) return true;
         for (String value : personal) {
             if (value == null) continue;
             String part = value.toLowerCase(Locale.ROOT).split("@", 2)[0].replaceAll("[^\\p{L}\\p{N}]", "");
             if (part.length() >= 4 && compact.length() - part.length() < 6 && compact.contains(part)) return true;
         }
         return false;
+    }
+
+    private static boolean repeated(String value) {
+        int length = value.length();
+        for (int size = 1; size <= length / 2; size++) {
+            if (length % size == 0
+                    && value.substring(0, size).repeat(length / size).equals(value)) return true;
+        }
+        return false;
+    }
+
+    private static boolean sequential(String value) {
+        int breaks = 0;
+        for (int i = 1; i < value.length(); i++) {
+            if (Math.abs(value.charAt(i) - value.charAt(i - 1)) > 1) breaks++;
+        }
+        return breaks <= 2;
     }
 
     private static Set<String> load() {
