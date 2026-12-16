@@ -46,7 +46,7 @@ public class CatalogAdminHandler implements HttpHandler {
                 error(exchange, 401, "UNAUTHORIZED", "Entre na sua conta para continuar.");
             } catch (ForbiddenRequestException exception) {
                 error(exchange, 403, "FORBIDDEN", "Origem ou token CSRF inválido. Atualize sua sessão.");
-            } catch (CheckoutException exception) {
+            } catch (ApiException exception) {
                 error(exchange, exception.status(), exception.code(), exception.getMessage());
             } catch (SQLException exception) {
                 LOGGER.log(Level.SEVERE, "Falha na gestão do catálogo. SQLState: {0}", exception.getSQLState());
@@ -262,9 +262,9 @@ public class CatalogAdminHandler implements HttpHandler {
             throws IOException {
         String type = exchange.getRequestHeaders().getFirst("Content-Type");
         if (type == null || !type.split(";", 2)[0].strip().equalsIgnoreCase("application/json"))
-            throw new CheckoutException(415, "UNSUPPORTED_MEDIA_TYPE", "Envie application/json em UTF-8.");
+            throw new ApiException(415, "UNSUPPORTED_MEDIA_TYPE", "Envie application/json em UTF-8.");
         byte[] bytes = exchange.getRequestBody().readNBytes(32769);
-        if (bytes.length > 32768) throw new CheckoutException(413, "PAYLOAD_TOO_LARGE", "Corpo excede 32 KiB.");
+        if (bytes.length > 32768) throw new ApiException(413, "PAYLOAD_TOO_LARGE", "Corpo excede 32 KiB.");
         Map<String, Object> fields = new HashMap<>();
         try {
             String json = StandardCharsets.UTF_8
@@ -298,7 +298,7 @@ public class CatalogAdminHandler implements HttpHandler {
 
     private static void noBody(HttpExchange exchange) throws IOException {
         if (exchange.getRequestBody().readNBytes(1).length != 0)
-            throw new CheckoutException(400, "INVALID_REQUEST", "Esta operação não aceita corpo.");
+            throw new ApiException(400, "INVALID_REQUEST", "Esta operação não aceita corpo.");
     }
 
     private static Filter filter(String query) {
@@ -329,7 +329,7 @@ public class CatalogAdminHandler implements HttpHandler {
                     category == null ? null : Long.valueOf(category),
                     status == null ? null : status.equals("ACTIVE"));
         } catch (IllegalArgumentException exception) {
-            throw new CheckoutException(
+            throw new ApiException(
                     400,
                     "INVALID_CATALOG_QUERY",
                     "Informe página positiva, busca de até 160 caracteres, categoria válida e situação ACTIVE ou INACTIVE, sem parâmetros repetidos.");
@@ -337,7 +337,7 @@ public class CatalogAdminHandler implements HttpHandler {
     }
 
     private static long id(String value, String code) {
-        if (!value.matches("[1-9][0-9]{0,17}")) throw new CheckoutException(400, code, "Identificador inválido.");
+        if (!value.matches("[1-9][0-9]{0,17}")) throw new ApiException(400, code, "Identificador inválido.");
         return Long.parseLong(value);
     }
 
@@ -346,14 +346,14 @@ public class CatalogAdminHandler implements HttpHandler {
         if (keys.size() != 1
                 || !keys.getFirst()
                         .matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))
-            throw new CheckoutException(400, "INVALID_IDEMPOTENCY_KEY", "Informe uma chave UUID em Idempotency-Key.");
+            throw new ApiException(400, "INVALID_IDEMPOTENCY_KEY", "Informe uma chave UUID em Idempotency-Key.");
         return UUID.fromString(keys.getFirst());
     }
 
     private static void allow(HttpExchange exchange, String header, String... methods) {
         if (!Arrays.asList(methods).contains(exchange.getRequestMethod())) {
             exchange.getResponseHeaders().set("Allow", header);
-            throw new CheckoutException(405, "METHOD_NOT_ALLOWED", "Método não permitido.");
+            throw new ApiException(405, "METHOD_NOT_ALLOWED", "Método não permitido.");
         }
     }
 
@@ -363,15 +363,15 @@ public class CatalogAdminHandler implements HttpHandler {
 
     private static void noQuery(String query) {
         if (query != null && !query.isEmpty())
-            throw new CheckoutException(400, "INVALID_CATALOG_QUERY", "Esta rota não aceita parâmetros na URL.");
+            throw new ApiException(400, "INVALID_CATALOG_QUERY", "Esta rota não aceita parâmetros na URL.");
     }
 
-    private static CheckoutException invalid(String code, String message) {
-        return new CheckoutException(400, code, message);
+    private static ApiException invalid(String code, String message) {
+        return new ApiException(400, code, message);
     }
 
-    private static CheckoutException notFound() {
-        return new CheckoutException(404, "NOT_FOUND", "Recurso não encontrado.");
+    private static ApiException notFound() {
+        return new ApiException(404, "NOT_FOUND", "Recurso não encontrado.");
     }
 
     private static void error(HttpExchange exchange, int status, String code, String message) throws IOException {

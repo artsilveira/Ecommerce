@@ -40,7 +40,7 @@ public class PaymentHandler implements HttpHandler {
                 error(exchange, 401, "UNAUTHORIZED", "Entre na sua conta para continuar.");
             } catch (ForbiddenRequestException exception) {
                 error(exchange, 403, "FORBIDDEN", "Origem ou token CSRF inválido. Atualize sua sessão.");
-            } catch (CheckoutException exception) {
+            } catch (ApiException exception) {
                 error(exchange, exception.status(), exception.code(), exception.getMessage());
             } catch (SQLException exception) {
                 LOGGER.log(Level.SEVERE, "Falha no pagamento simulado. SQLState: {0}", exception.getSQLState());
@@ -66,7 +66,7 @@ public class PaymentHandler implements HttpHandler {
     private void dispatch(HttpExchange exchange) throws SQLException, IOException {
         if (exchange.getRequestURI().getRawQuery() != null
                 && !exchange.getRequestURI().getRawQuery().isEmpty())
-            throw new CheckoutException(400, "INVALID_QUERY", "Pagamentos não aceitam parâmetros na URL.");
+            throw new ApiException(400, "INVALID_QUERY", "Pagamentos não aceitam parâmetros na URL.");
         String[] parts = exchange.getRequestURI().getPath().split("/", -1);
         if (parts.length < 5 || !parts[1].equals("api") || !parts[2].equals("orders") || !parts[4].equals("payments"))
             throw notFound();
@@ -78,19 +78,18 @@ public class PaymentHandler implements HttpHandler {
             if (!parts[3].matches("[1-9][0-9]*")) throw new NumberFormatException();
             orderId = Long.parseLong(parts[3]);
         } catch (NumberFormatException exception) {
-            throw new CheckoutException(400, "INVALID_ORDER_ID", "Identificador de pedido inválido.");
+            throw new ApiException(400, "INVALID_ORDER_ID", "Identificador de pedido inválido.");
         }
         String method = creation ? "POST" : "GET";
         if (!exchange.getRequestMethod().equals(method)) {
             exchange.getResponseHeaders().set("Allow", method);
-            throw new CheckoutException(405, "METHOD_NOT_ALLOWED", "Método não permitido.");
+            throw new ApiException(405, "METHOD_NOT_ALLOWED", "Método não permitido.");
         }
         long userId = guard.requireUser(exchange, creation).id();
         if (creation) {
             List<String> keys = exchange.getRequestHeaders().getOrDefault("Idempotency-Key", List.of());
             if (keys.size() != 1)
-                throw new CheckoutException(
-                        400, "INVALID_IDEMPOTENCY_KEY", "Informe uma chave UUID em Idempotency-Key.");
+                throw new ApiException(400, "INVALID_IDEMPOTENCY_KEY", "Informe uma chave UUID em Idempotency-Key.");
             UUID key = uuid(keys.getFirst());
             var result = payments.simulate(userId, orderId, key, parse(exchange));
             JsonResponse.send(exchange, result.replayed() ? 200 : 201, result);
@@ -101,9 +100,9 @@ public class PaymentHandler implements HttpHandler {
     static PaymentRequest parse(HttpExchange exchange) throws IOException {
         String type = exchange.getRequestHeaders().getFirst("Content-Type");
         if (type == null || !type.split(";", 2)[0].strip().equalsIgnoreCase("application/json"))
-            throw new CheckoutException(415, "UNSUPPORTED_MEDIA_TYPE", "Envie application/json em UTF-8.");
+            throw new ApiException(415, "UNSUPPORTED_MEDIA_TYPE", "Envie application/json em UTF-8.");
         byte[] bytes = exchange.getRequestBody().readNBytes(8193);
-        if (bytes.length > 8192) throw new CheckoutException(413, "PAYLOAD_TOO_LARGE", "Corpo excede 8 KiB.");
+        if (bytes.length > 8192) throw new ApiException(413, "PAYLOAD_TOO_LARGE", "Corpo excede 8 KiB.");
         try {
             String json = StandardCharsets.UTF_8
                     .newDecoder()
@@ -127,7 +126,7 @@ public class PaymentHandler implements HttpHandler {
             }
             return new PaymentRequest(fields.get("paymentMethod"), fields.get("outcome"));
         } catch (IOException | IllegalArgumentException | IllegalStateException exception) {
-            throw new CheckoutException(
+            throw new ApiException(
                     400,
                     "INVALID_PAYMENT",
                     "Informe somente paymentMethod (PIX ou CARD) e outcome (APPROVED ou DECLINED) para simular o pagamento.");
@@ -137,12 +136,12 @@ public class PaymentHandler implements HttpHandler {
     private static UUID uuid(String value) {
         if (value == null
                 || !value.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))
-            throw new CheckoutException(400, "INVALID_IDEMPOTENCY_KEY", "Chave UUID inválida.");
+            throw new ApiException(400, "INVALID_IDEMPOTENCY_KEY", "Chave UUID inválida.");
         return UUID.fromString(value);
     }
 
-    private static CheckoutException notFound() {
-        return new CheckoutException(404, "NOT_FOUND", "Recurso não encontrado.");
+    private static ApiException notFound() {
+        return new ApiException(404, "NOT_FOUND", "Recurso não encontrado.");
     }
 
     private static void error(HttpExchange exchange, int status, String code, String message) throws IOException {

@@ -45,7 +45,7 @@ public class SupportRequestHandler implements HttpHandler {
                 error(exchange, 401, "UNAUTHORIZED", "Entre na sua conta para continuar.");
             } catch (ForbiddenRequestException exception) {
                 error(exchange, 403, "FORBIDDEN", "Origem ou token CSRF inválido. Atualize sua sessão.");
-            } catch (CheckoutException exception) {
+            } catch (ApiException exception) {
                 error(exchange, exception.status(), exception.code(), exception.getMessage());
             } catch (SQLException exception) {
                 LOGGER.log(Level.SEVERE, "Falha no atendimento. SQLState: {0}", exception.getSQLState());
@@ -107,7 +107,7 @@ public class SupportRequestHandler implements HttpHandler {
             if (!parts[0].matches("[1-9][0-9]*")) throw new NumberFormatException();
             id = Long.parseLong(parts[0]);
         } catch (NumberFormatException exception) {
-            throw new CheckoutException(400, "INVALID_SUPPORT_REQUEST_ID", "Identificador de solicitação inválido.");
+            throw new ApiException(400, "INVALID_SUPPORT_REQUEST_ID", "Identificador de solicitação inválido.");
         }
         if (parts.length == 1) {
             allow(exchange, "GET", "GET");
@@ -119,7 +119,7 @@ public class SupportRequestHandler implements HttpHandler {
             allow(exchange, "POST", "POST");
             long actor = guard.requireAdmin(exchange, true).id();
             if (exchange.getRequestBody().readNBytes(1).length != 0)
-                throw new CheckoutException(400, "INVALID_REQUEST", "Esta operação não aceita corpo.");
+                throw new ApiException(400, "INVALID_REQUEST", "Esta operação não aceita corpo.");
             var result = requests.review(actor, id);
             JsonResponse.send(exchange, 200, result);
             return;
@@ -152,20 +152,20 @@ public class SupportRequestHandler implements HttpHandler {
     private static void allow(HttpExchange exchange, String header, String expected) {
         if (!exchange.getRequestMethod().equals(expected)) {
             exchange.getResponseHeaders().set("Allow", header);
-            throw new CheckoutException(405, "METHOD_NOT_ALLOWED", "Método não permitido.");
+            throw new ApiException(405, "METHOD_NOT_ALLOWED", "Método não permitido.");
         }
     }
 
     private static UUID key(HttpExchange exchange) {
         List<String> keys = exchange.getRequestHeaders().getOrDefault("Idempotency-Key", List.of());
         if (keys.size() != 1)
-            throw new CheckoutException(400, "INVALID_IDEMPOTENCY_KEY", "Informe uma chave UUID em Idempotency-Key.");
+            throw new ApiException(400, "INVALID_IDEMPOTENCY_KEY", "Informe uma chave UUID em Idempotency-Key.");
         return uuid(keys.getFirst());
     }
 
     private static UUID uuid(String value) {
         if (value == null || !value.matches(UUID_PATTERN))
-            throw new CheckoutException(400, "INVALID_IDEMPOTENCY_KEY", "Chave UUID inválida.");
+            throw new ApiException(400, "INVALID_IDEMPOTENCY_KEY", "Chave UUID inválida.");
         return UUID.fromString(value);
     }
 
@@ -181,7 +181,7 @@ public class SupportRequestHandler implements HttpHandler {
                     (String) fields.get("requestType"),
                     (String) fields.get("description"));
         } catch (IOException | IllegalArgumentException | IllegalStateException | ClassCastException exception) {
-            throw new CheckoutException(
+            throw new ApiException(
                     400,
                     "INVALID_SUPPORT_REQUEST",
                     "Informe um pedido ou uma encomenda, o tipo da solicitação e uma descrição de até 2000 caracteres.");
@@ -205,7 +205,7 @@ public class SupportRequestHandler implements HttpHandler {
                 | IllegalStateException
                 | ClassCastException
                 | NullPointerException exception) {
-            throw new CheckoutException(
+            throw new ApiException(
                     400,
                     "INVALID_SUPPORT_DECISION",
                     "Informe a situação esperada, a decisão, a resolução e as opções de reembolso e reposição.");
@@ -222,9 +222,9 @@ public class SupportRequestHandler implements HttpHandler {
     private static String body(HttpExchange exchange) throws IOException {
         String type = exchange.getRequestHeaders().getFirst("Content-Type");
         if (type == null || !type.split(";", 2)[0].strip().equalsIgnoreCase("application/json"))
-            throw new CheckoutException(415, "UNSUPPORTED_MEDIA_TYPE", "Envie application/json em UTF-8.");
+            throw new ApiException(415, "UNSUPPORTED_MEDIA_TYPE", "Envie application/json em UTF-8.");
         byte[] bytes = exchange.getRequestBody().readNBytes(16385);
-        if (bytes.length > 16384) throw new CheckoutException(413, "PAYLOAD_TOO_LARGE", "Corpo excede 16 KiB.");
+        if (bytes.length > 16384) throw new ApiException(413, "PAYLOAD_TOO_LARGE", "Corpo excede 16 KiB.");
         try {
             return StandardCharsets.UTF_8
                     .newDecoder()
@@ -233,7 +233,7 @@ public class SupportRequestHandler implements HttpHandler {
                     .decode(ByteBuffer.wrap(bytes))
                     .toString();
         } catch (IOException exception) {
-            throw new CheckoutException(400, "INVALID_REQUEST", "Corpo inválido.");
+            throw new ApiException(400, "INVALID_REQUEST", "Corpo inválido.");
         }
     }
 
@@ -283,12 +283,12 @@ public class SupportRequestHandler implements HttpHandler {
         return values;
     }
 
-    private static CheckoutException invalidQuery() {
-        return new CheckoutException(400, "INVALID_SUPPORT_QUERY", "Parâmetros de consulta inválidos.");
+    private static ApiException invalidQuery() {
+        return new ApiException(400, "INVALID_SUPPORT_QUERY", "Parâmetros de consulta inválidos.");
     }
 
-    private static CheckoutException notFound() {
-        return new CheckoutException(404, "NOT_FOUND", "Recurso não encontrado.");
+    private static ApiException notFound() {
+        return new ApiException(404, "NOT_FOUND", "Recurso não encontrado.");
     }
 
     private static void error(HttpExchange exchange, int status, String code, String message) throws IOException {

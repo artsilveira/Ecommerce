@@ -1,7 +1,7 @@
 package br.com.casadasmolduras.repository;
 
 import br.com.casadasmolduras.config.DatabaseConnection;
-import br.com.casadasmolduras.exception.CheckoutException;
+import br.com.casadasmolduras.exception.ApiException;
 import br.com.casadasmolduras.model.CustomOrder;
 import br.com.casadasmolduras.model.CustomOrderPayment;
 import br.com.casadasmolduras.model.CustomOrderTransitions;
@@ -40,7 +40,7 @@ public class CustomOrderPaymentRepository {
                     try (ResultSet result = statement.executeQuery()) {
                         if (result.next()) {
                             if (!requestHash.equals(result.getString("request_hash")))
-                                throw new CheckoutException(
+                                throw new ApiException(
                                         409,
                                         "PAYMENT_IDEMPOTENCY_CONFLICT",
                                         "Esta confirmação já está associada a outra tentativa de pagamento.");
@@ -63,7 +63,7 @@ public class CustomOrderPaymentRepository {
                     installment = "BALANCE";
                     amount = order.balance();
                 } else
-                    throw new CheckoutException(
+                    throw new ApiException(
                             409,
                             "CUSTOM_ORDER_NOT_PAYABLE",
                             "Esta encomenda não possui parcela disponível para pagamento.");
@@ -158,8 +158,7 @@ public class CustomOrderPaymentRepository {
                     statement.setObject(2, key);
                     try (ResultSet result = statement.executeQuery()) {
                         if (!result.next())
-                            throw new CheckoutException(
-                                    404, "PAYMENT_NOT_FOUND", "Tentativa de pagamento não encontrada.");
+                            throw new ApiException(404, "PAYMENT_NOT_FOUND", "Tentativa de pagamento não encontrada.");
                         id = result.getLong(1);
                     }
                 }
@@ -185,8 +184,7 @@ public class CustomOrderPaymentRepository {
             statement.setLong(1, orderId);
             statement.setLong(2, userId);
             try (ResultSet result = statement.executeQuery()) {
-                if (!result.next())
-                    throw new CheckoutException(404, "CUSTOM_ORDER_NOT_FOUND", "Encomenda não encontrada.");
+                if (!result.next()) throw new ApiException(404, "CUSTOM_ORDER_NOT_FOUND", "Encomenda não encontrada.");
                 return new LockedOrder(
                         result.getString("status"),
                         result.getString("fulfillment_method"),

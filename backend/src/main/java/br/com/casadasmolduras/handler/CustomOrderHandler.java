@@ -43,7 +43,7 @@ public class CustomOrderHandler implements HttpHandler {
                 error(exchange, 401, "UNAUTHORIZED", "Entre na sua conta para continuar.");
             } catch (ForbiddenRequestException e) {
                 error(exchange, 403, "FORBIDDEN", "Origem ou token CSRF inválido. Atualize sua sessão.");
-            } catch (CheckoutException e) {
+            } catch (ApiException e) {
                 error(exchange, e.status(), e.code(), e.getMessage());
             } catch (SQLException e) {
                 LOGGER.log(Level.SEVERE, "Falha em encomenda. SQLState: {0}", e.getSQLState());
@@ -86,7 +86,7 @@ public class CustomOrderHandler implements HttpHandler {
                 long userId = user(exchange, true);
                 List<String> keys = exchange.getRequestHeaders().getOrDefault("Idempotency-Key", List.of());
                 if (keys.size() != 1 || !keys.getFirst().matches(UUID_PATTERN))
-                    throw new CheckoutException(
+                    throw new ApiException(
                             400, "INVALID_IDEMPOTENCY_KEY", "Informe uma chave UUID em Idempotency-Key.");
                 Parsed body = parse(exchange, true);
                 var result = orders.approve(
@@ -126,7 +126,7 @@ public class CustomOrderHandler implements HttpHandler {
                 long userId = user(exchange, false);
                 String key = rest.substring("by-key/".length());
                 if (!key.matches(UUID_PATTERN))
-                    throw new CheckoutException(400, "INVALID_IDEMPOTENCY_KEY", "Chave UUID inválida.");
+                    throw new ApiException(400, "INVALID_IDEMPOTENCY_KEY", "Chave UUID inválida.");
                 JsonResponse.send(exchange, 200, orders.findByKey(userId, UUID.fromString(key)));
                 return;
             }
@@ -141,7 +141,7 @@ public class CustomOrderHandler implements HttpHandler {
                 allow(exchange, "POST");
                 long userId = user(exchange, true);
                 if (exchange.getRequestBody().readNBytes(1).length != 0)
-                    throw new CheckoutException(400, "INVALID_REQUEST", "Cancelamento não aceita corpo.");
+                    throw new ApiException(400, "INVALID_REQUEST", "Cancelamento não aceita corpo.");
                 JsonResponse.send(exchange, 200, orders.cancel(userId, id));
                 return;
             }
@@ -169,7 +169,7 @@ public class CustomOrderHandler implements HttpHandler {
                 allow(exchange, "GET");
                 long actor = user(exchange, false);
                 if (!parts[3].matches(UUID_PATTERN))
-                    throw new CheckoutException(400, "INVALID_IDEMPOTENCY_KEY", "Chave UUID inválida.");
+                    throw new ApiException(400, "INVALID_IDEMPOTENCY_KEY", "Chave UUID inválida.");
                 UUID key = UUID.fromString(parts[3]);
                 JsonResponse.send(
                         exchange,
@@ -189,7 +189,7 @@ public class CustomOrderHandler implements HttpHandler {
     private void allow(HttpExchange exchange, String method) throws SQLException {
         if (!exchange.getRequestMethod().equals(method)) {
             exchange.getResponseHeaders().set("Allow", method);
-            throw new CheckoutException(405, "METHOD_NOT_ALLOWED", "Método não permitido.");
+            throw new ApiException(405, "METHOD_NOT_ALLOWED", "Método não permitido.");
         }
         if (admin) user(exchange, false);
     }
@@ -197,16 +197,16 @@ public class CustomOrderHandler implements HttpHandler {
     private static UUID key(HttpExchange exchange) {
         List<String> keys = exchange.getRequestHeaders().getOrDefault("Idempotency-Key", List.of());
         if (keys.size() != 1 || !keys.getFirst().matches(UUID_PATTERN))
-            throw new CheckoutException(400, "INVALID_IDEMPOTENCY_KEY", "Informe uma chave UUID em Idempotency-Key.");
+            throw new ApiException(400, "INVALID_IDEMPOTENCY_KEY", "Informe uma chave UUID em Idempotency-Key.");
         return UUID.fromString(keys.getFirst());
     }
 
     private static CustomOrderTransitionRequest transition(HttpExchange exchange) throws IOException {
         String type = exchange.getRequestHeaders().getFirst("Content-Type");
         if (type == null || !type.split(";", 2)[0].strip().equalsIgnoreCase("application/json"))
-            throw new CheckoutException(415, "UNSUPPORTED_MEDIA_TYPE", "Envie application/json em UTF-8.");
+            throw new ApiException(415, "UNSUPPORTED_MEDIA_TYPE", "Envie application/json em UTF-8.");
         byte[] bytes = exchange.getRequestBody().readNBytes(8193);
-        if (bytes.length > 8192) throw new CheckoutException(413, "PAYLOAD_TOO_LARGE", "Corpo excede 8 KiB.");
+        if (bytes.length > 8192) throw new ApiException(413, "PAYLOAD_TOO_LARGE", "Corpo excede 8 KiB.");
         try {
             String json = StandardCharsets.UTF_8
                     .newDecoder()
@@ -231,7 +231,7 @@ public class CustomOrderHandler implements HttpHandler {
             return new CustomOrderTransitionRequest(
                     fields.get("expectedStatus"), fields.get("newStatus"), fields.get("reason"));
         } catch (IOException | IllegalArgumentException | IllegalStateException e) {
-            throw new CheckoutException(
+            throw new ApiException(
                     400,
                     "INVALID_CUSTOM_ORDER_TRANSITION",
                     "Informe situação esperada, nova situação e motivo de 1 a 500 caracteres.");
@@ -243,7 +243,7 @@ public class CustomOrderHandler implements HttpHandler {
             if (!value.matches("[1-9][0-9]*")) throw new NumberFormatException();
             return Long.parseLong(value);
         } catch (NumberFormatException e) {
-            throw new CheckoutException(400, code, message);
+            throw new ApiException(400, code, message);
         }
     }
 
@@ -273,9 +273,9 @@ public class CustomOrderHandler implements HttpHandler {
     static Parsed parse(HttpExchange exchange, boolean approval) throws IOException {
         String type = exchange.getRequestHeaders().getFirst("Content-Type");
         if (type == null || !type.split(";", 2)[0].strip().equalsIgnoreCase("application/json"))
-            throw new CheckoutException(415, "UNSUPPORTED_MEDIA_TYPE", "Envie application/json em UTF-8.");
+            throw new ApiException(415, "UNSUPPORTED_MEDIA_TYPE", "Envie application/json em UTF-8.");
         byte[] bytes = exchange.getRequestBody().readNBytes(16385);
-        if (bytes.length > 16384) throw new CheckoutException(413, "PAYLOAD_TOO_LARGE", "Corpo excede 16 KiB.");
+        if (bytes.length > 16384) throw new ApiException(413, "PAYLOAD_TOO_LARGE", "Corpo excede 16 KiB.");
         try {
             String json = StandardCharsets.UTF_8
                     .newDecoder()
@@ -285,7 +285,7 @@ public class CustomOrderHandler implements HttpHandler {
                     .toString();
             return parse(json, approval);
         } catch (IOException | IllegalArgumentException | IllegalStateException e) {
-            throw new CheckoutException(
+            throw new ApiException(
                     400,
                     "INVALID_APPROVAL",
                     "Informe a versão da proposta, o destinatário e uma modalidade válida. Entrega exige endereço e zona atendida.");
@@ -337,12 +337,12 @@ public class CustomOrderHandler implements HttpHandler {
                 hash);
     }
 
-    private static CheckoutException invalidQuery() {
-        return new CheckoutException(400, "INVALID_CUSTOM_ORDER_QUERY", "Parâmetros de consulta inválidos.");
+    private static ApiException invalidQuery() {
+        return new ApiException(400, "INVALID_CUSTOM_ORDER_QUERY", "Parâmetros de consulta inválidos.");
     }
 
-    private static CheckoutException notFound() {
-        return new CheckoutException(404, "NOT_FOUND", "Recurso não encontrado.");
+    private static ApiException notFound() {
+        return new ApiException(404, "NOT_FOUND", "Recurso não encontrado.");
     }
 
     private static void error(HttpExchange exchange, int status, String code, String message) throws IOException {

@@ -22,7 +22,7 @@ public final class SessionGuard {
     public RegisteredUser requireAdmin(HttpExchange exchange, boolean mutation) throws SQLException {
         RegisteredUser user = requireUser(exchange, mutation);
         if (!"ADMIN".equals(user.role()))
-            throw new br.com.casadasmolduras.exception.CheckoutException(
+            throw new br.com.casadasmolduras.exception.ApiException(
                     403, "ADMIN_REQUIRED", "Acesso restrito à administração.");
         return user;
     }

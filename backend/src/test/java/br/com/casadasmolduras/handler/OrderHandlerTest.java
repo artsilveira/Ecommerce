@@ -245,7 +245,7 @@ class OrderHandlerTest {
         @Override
         public CheckoutReview review(long userId, CheckoutRequest request) throws SQLException {
             if (fail) throw new SQLException("SQL_SECRET", "08006");
-            if (conflict) throw new CheckoutException(409, "INSUFFICIENT_STOCK", "Estoque insuficiente.");
+            if (conflict) throw new ApiException(409, "INSUFFICIENT_STOCK", "Estoque insuficiente.");
             this.userId = userId;
             this.request = request;
             return new CheckoutReview(

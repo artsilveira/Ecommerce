@@ -1,7 +1,7 @@
 package br.com.casadasmolduras.repository;
 
 import br.com.casadasmolduras.config.DatabaseConnection;
-import br.com.casadasmolduras.exception.CheckoutException;
+import br.com.casadasmolduras.exception.ApiException;
 import br.com.casadasmolduras.model.AdminCatalog.*;
 import br.com.casadasmolduras.model.CatalogForms.*;
 import br.com.casadasmolduras.model.ProductImage;
@@ -29,7 +29,7 @@ public class CatalogAdminRepository {
             } catch (SQLException | RuntimeException exception) {
                 OrderRepository.rollback(connection, exception);
                 if (exception instanceof SQLException sql && "23505".equals(sql.getSQLState()) && uniqueCode != null)
-                    throw new CheckoutException(409, uniqueCode, uniqueMessage);
+                    throw new ApiException(409, uniqueCode, uniqueMessage);
                 if (exception instanceof SQLException sql && "23503".equals(sql.getSQLState()))
                     throw categoryNotFound();
                 throw exception;
@@ -217,7 +217,7 @@ public class CatalogAdminRepository {
                                         || result.getLong("product_id") != productId
                                         || !result.getString("sku").equals(request.sku())
                                         || result.getInt("stock_delta") != request.initialStock())
-                                    throw new CheckoutException(
+                                    throw new ApiException(
                                             409,
                                             "VARIANT_IDEMPOTENCY_CONFLICT",
                                             "Esta confirmação já está associada a outra variação.");
@@ -284,7 +284,7 @@ public class CatalogAdminRepository {
                                     && !form.active()
                                     && productActive
                                     && activeVariants(connection, productId) == 1)
-                                throw new CheckoutException(
+                                throw new ApiException(
                                         409,
                                         "LAST_ACTIVE_VARIANT",
                                         "Este produto está à venda e precisa de ao menos uma variação ativa. Desative o produto antes.");
@@ -324,7 +324,7 @@ public class CatalogAdminRepository {
                         }
                     }
                     if (count >= MAX_IMAGES)
-                        throw new CheckoutException(
+                        throw new ApiException(
                                 409, "IMAGE_LIMIT", "Cada produto aceita até " + MAX_IMAGES + " imagens.");
                     try (PreparedStatement statement = connection.prepareStatement(
                             "INSERT INTO public.product_images (product_id, image_url, alt_text, display_order) VALUES (?, ?, ?, ?)")) {
@@ -556,26 +556,26 @@ public class CatalogAdminRepository {
                 List.copyOf(images));
     }
 
-    private static CheckoutException withoutVariant() {
-        return new CheckoutException(
+    private static ApiException withoutVariant() {
+        return new ApiException(
                 409,
                 "PRODUCT_WITHOUT_ACTIVE_VARIANT",
                 "Cadastre e ative ao menos uma variação antes de colocar o produto à venda.");
     }
 
-    private static CheckoutException categoryNotFound() {
-        return new CheckoutException(404, "CATEGORY_NOT_FOUND", "Categoria não encontrada.");
+    private static ApiException categoryNotFound() {
+        return new ApiException(404, "CATEGORY_NOT_FOUND", "Categoria não encontrada.");
     }
 
-    private static CheckoutException productNotFound() {
-        return new CheckoutException(404, "PRODUCT_NOT_FOUND", "Produto não encontrado.");
+    private static ApiException productNotFound() {
+        return new ApiException(404, "PRODUCT_NOT_FOUND", "Produto não encontrado.");
     }
 
-    private static CheckoutException variantNotFound() {
-        return new CheckoutException(404, "VARIANT_NOT_FOUND", "Variação não encontrada.");
+    private static ApiException variantNotFound() {
+        return new ApiException(404, "VARIANT_NOT_FOUND", "Variação não encontrada.");
     }
 
-    private static CheckoutException imageNotFound() {
-        return new CheckoutException(404, "IMAGE_NOT_FOUND", "Imagem não encontrada.");
+    private static ApiException imageNotFound() {
+        return new ApiException(404, "IMAGE_NOT_FOUND", "Imagem não encontrada.");
     }
 }

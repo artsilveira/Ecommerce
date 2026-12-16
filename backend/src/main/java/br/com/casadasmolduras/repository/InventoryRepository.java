@@ -1,7 +1,7 @@
 package br.com.casadasmolduras.repository;
 
 import br.com.casadasmolduras.config.DatabaseConnection;
-import br.com.casadasmolduras.exception.CheckoutException;
+import br.com.casadasmolduras.exception.ApiException;
 import br.com.casadasmolduras.model.*;
 import java.sql.*;
 import java.time.OffsetDateTime;
@@ -100,12 +100,12 @@ public class InventoryRepository {
                 }
                 long updatedStock = (long) stock + request.stockDelta();
                 if (updatedStock < reserved)
-                    throw new CheckoutException(
+                    throw new ApiException(
                             409,
                             "STOCK_RESERVED",
                             "A saída excede o estoque disponível. Unidades reservadas não podem ser removidas.");
                 if (updatedStock > Integer.MAX_VALUE)
-                    throw new CheckoutException(409, "STOCK_LIMIT", "O ajuste excede o limite de unidades do estoque.");
+                    throw new ApiException(409, "STOCK_LIMIT", "O ajuste excede o limite de unidades do estoque.");
                 try (PreparedStatement statement = connection.prepareStatement(
                         "UPDATE public.product_variants SET stock_quantity = ? WHERE id = ?")) {
                     statement.setInt(1, (int) updatedStock);
@@ -147,7 +147,7 @@ public class InventoryRepository {
                     statement.setObject(1, key);
                     try (ResultSet result = statement.executeQuery()) {
                         if (!result.next() || !matches(result, actorId, variantId))
-                            throw new CheckoutException(
+                            throw new ApiException(
                                     404, "ADJUSTMENT_NOT_FOUND", "Ajuste não encontrado para este operador e SKU.");
                     }
                 }
@@ -246,12 +246,12 @@ public class InventoryRepository {
         }
     }
 
-    private static CheckoutException notFound() {
-        return new CheckoutException(404, "VARIANT_NOT_FOUND", "Variação não encontrada.");
+    private static ApiException notFound() {
+        return new ApiException(404, "VARIANT_NOT_FOUND", "Variação não encontrada.");
     }
 
-    private static CheckoutException conflict() {
-        return new CheckoutException(
+    private static ApiException conflict() {
+        return new ApiException(
                 409, "ADJUSTMENT_IDEMPOTENCY_CONFLICT", "Esta confirmação já está associada a outra movimentação.");
     }
 }

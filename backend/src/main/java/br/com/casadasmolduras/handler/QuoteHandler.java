@@ -40,7 +40,7 @@ public class QuoteHandler implements HttpHandler {
                 error(exchange, 401, "UNAUTHORIZED", "Entre na sua conta para continuar.");
             } catch (ForbiddenRequestException e) {
                 error(exchange, 403, "FORBIDDEN", "Origem ou token CSRF inválido. Atualize sua sessão.");
-            } catch (CheckoutException e) {
+            } catch (ApiException e) {
                 error(exchange, e.status(), e.code(), e.getMessage());
             } catch (SQLException e) {
                 LOGGER.log(Level.SEVERE, "Falha em orçamento. SQLState: {0}", e.getSQLState());
@@ -83,7 +83,7 @@ public class QuoteHandler implements HttpHandler {
             }
             if (!exchange.getRequestMethod().equals("POST")) {
                 exchange.getResponseHeaders().set("Allow", "GET, POST");
-                throw new CheckoutException(405, "METHOD_NOT_ALLOWED", "Método não permitido.");
+                throw new ApiException(405, "METHOD_NOT_ALLOWED", "Método não permitido.");
             }
             noQuery(exchange);
             List<String> keys = exchange.getRequestHeaders().getOrDefault("Idempotency-Key", List.of());
@@ -107,7 +107,7 @@ public class QuoteHandler implements HttpHandler {
             if (!suffix.matches("[1-9][0-9]*")) throw new NumberFormatException();
             id = Long.parseLong(suffix);
         } catch (NumberFormatException e) {
-            throw new CheckoutException(400, "INVALID_QUOTE_ID", "Identificador de orçamento inválido.");
+            throw new ApiException(400, "INVALID_QUOTE_ID", "Identificador de orçamento inválido.");
         }
         JsonResponse.send(exchange, 200, quotes.find(admin ? null : actor, id));
     }
@@ -129,7 +129,7 @@ public class QuoteHandler implements HttpHandler {
             if (!page.matches("[1-9][0-9]*")) throw new IllegalArgumentException();
             return new QuoteFilter(Integer.parseInt(page), fields.get("status"));
         } catch (IllegalArgumentException e) {
-            throw new CheckoutException(
+            throw new ApiException(
                     400,
                     "INVALID_QUOTE_QUERY",
                     "Informe página positiva e situação válida, sem filtros desconhecidos ou repetidos.");
@@ -139,9 +139,9 @@ public class QuoteHandler implements HttpHandler {
     private static QuoteRequest parse(HttpExchange exchange) throws IOException {
         String type = exchange.getRequestHeaders().getFirst("Content-Type");
         if (type == null || !type.split(";", 2)[0].strip().equalsIgnoreCase("application/json"))
-            throw new CheckoutException(415, "UNSUPPORTED_MEDIA_TYPE", "Envie application/json em UTF-8.");
+            throw new ApiException(415, "UNSUPPORTED_MEDIA_TYPE", "Envie application/json em UTF-8.");
         byte[] bytes = exchange.getRequestBody().readNBytes(16385);
-        if (bytes.length > 16384) throw new CheckoutException(413, "PAYLOAD_TOO_LARGE", "Corpo excede 16 KiB.");
+        if (bytes.length > 16384) throw new ApiException(413, "PAYLOAD_TOO_LARGE", "Corpo excede 16 KiB.");
         try {
             String json = StandardCharsets.UTF_8
                     .newDecoder()
@@ -183,7 +183,7 @@ public class QuoteHandler implements HttpHandler {
                     printing,
                     strings.get("notes"));
         } catch (IOException | IllegalArgumentException | IllegalStateException e) {
-            throw new CheckoutException(
+            throw new ApiException(
                     400,
                     "INVALID_QUOTE_REQUEST",
                     "Informe tipo de peça, medidas positivas com até duas casas decimais, referência, acabamento, impressão e observações válidas.");
@@ -193,13 +193,13 @@ public class QuoteHandler implements HttpHandler {
     private static void noQuery(HttpExchange exchange) {
         if (exchange.getRequestURI().getRawQuery() != null
                 && !exchange.getRequestURI().getRawQuery().isEmpty())
-            throw new CheckoutException(400, "INVALID_QUOTE_QUERY", "Esta operação não aceita parâmetros na URL.");
+            throw new ApiException(400, "INVALID_QUOTE_QUERY", "Esta operação não aceita parâmetros na URL.");
     }
 
     private static void method(HttpExchange exchange, String method) {
         if (!exchange.getRequestMethod().equals(method)) {
             exchange.getResponseHeaders().set("Allow", method);
-            throw new CheckoutException(405, "METHOD_NOT_ALLOWED", "Método não permitido.");
+            throw new ApiException(405, "METHOD_NOT_ALLOWED", "Método não permitido.");
         }
     }
 
@@ -210,12 +210,12 @@ public class QuoteHandler implements HttpHandler {
         return UUID.fromString(value);
     }
 
-    private static CheckoutException invalidKey() {
-        return new CheckoutException(400, "INVALID_IDEMPOTENCY_KEY", "Informe uma chave UUID em Idempotency-Key.");
+    private static ApiException invalidKey() {
+        return new ApiException(400, "INVALID_IDEMPOTENCY_KEY", "Informe uma chave UUID em Idempotency-Key.");
     }
 
-    private static CheckoutException notFound() {
-        return new CheckoutException(404, "NOT_FOUND", "Recurso não encontrado.");
+    private static ApiException notFound() {
+        return new ApiException(404, "NOT_FOUND", "Recurso não encontrado.");
     }
 
     private static void error(HttpExchange exchange, int status, String code, String message) throws IOException {

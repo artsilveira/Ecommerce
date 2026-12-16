@@ -1,7 +1,7 @@
 package br.com.casadasmolduras.repository;
 
 import br.com.casadasmolduras.config.DatabaseConnection;
-import br.com.casadasmolduras.exception.CheckoutException;
+import br.com.casadasmolduras.exception.ApiException;
 import br.com.casadasmolduras.model.*;
 import java.sql.*;
 import java.time.OffsetDateTime;
@@ -29,7 +29,7 @@ public class QuoteRepository {
                 QuoteDetail existing = byKey(connection, userId, key);
                 if (existing != null) {
                     if (!existing.request().equals(request))
-                        throw new CheckoutException(
+                        throw new ApiException(
                                 409,
                                 "QUOTE_IDEMPOTENCY_CONFLICT",
                                 "Esta confirmação já está associada a outra solicitação.");
@@ -164,7 +164,7 @@ public class QuoteRepository {
         }
     }
 
-    private static CheckoutException notFound() {
-        return new CheckoutException(404, "QUOTE_NOT_FOUND", "Solicitação de orçamento não encontrada.");
+    private static ApiException notFound() {
+        return new ApiException(404, "QUOTE_NOT_FOUND", "Solicitação de orçamento não encontrada.");
     }
 }

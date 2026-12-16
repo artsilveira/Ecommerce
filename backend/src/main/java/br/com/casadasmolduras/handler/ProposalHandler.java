@@ -40,7 +40,7 @@ public class ProposalHandler implements HttpHandler {
                 error(exchange, 401, "UNAUTHORIZED", "Entre na sua conta para continuar.");
             } catch (ForbiddenRequestException e) {
                 error(exchange, 403, "FORBIDDEN", "Origem ou token CSRF inválido. Atualize sua sessão.");
-            } catch (CheckoutException e) {
+            } catch (ApiException e) {
                 error(exchange, e.status(), e.code(), e.getMessage());
             } catch (SQLException e) {
                 LOGGER.log(Level.SEVERE, "Falha em proposta. SQLState: {0}", e.getSQLState());
@@ -79,7 +79,7 @@ public class ProposalHandler implements HttpHandler {
             if (!parts[0].matches("[1-9][0-9]*")) throw new NumberFormatException();
             id = Long.parseLong(parts[0]);
         } catch (NumberFormatException e) {
-            throw new CheckoutException(400, "INVALID_QUOTE_ID", "Identificador de orçamento inválido.");
+            throw new ApiException(400, "INVALID_QUOTE_ID", "Identificador de orçamento inválido.");
         }
         if (exchange.getRequestMethod().equals("GET")) {
             JsonResponse.send(
@@ -94,13 +94,13 @@ public class ProposalHandler implements HttpHandler {
         if (admin && exchange.getRequestMethod().equals("POST")) {
             if (exchange.getRequestURI().getRawQuery() != null
                     && !exchange.getRequestURI().getRawQuery().isEmpty())
-                throw new CheckoutException(400, "INVALID_PROPOSAL_QUERY", "Publicação não aceita parâmetros na URL.");
+                throw new ApiException(400, "INVALID_PROPOSAL_QUERY", "Publicação não aceita parâmetros na URL.");
             var result = proposals.publish(actor, id, parse(exchange));
             JsonResponse.send(exchange, result.replayed() ? 200 : 201, result);
             return;
         }
         exchange.getResponseHeaders().set("Allow", admin ? "GET, POST" : "GET");
-        throw new CheckoutException(405, "METHOD_NOT_ALLOWED", "Método não permitido.");
+        throw new ApiException(405, "METHOD_NOT_ALLOWED", "Método não permitido.");
     }
 
     private static int page(String query) {
@@ -114,16 +114,16 @@ public class ProposalHandler implements HttpHandler {
             if (!value.matches("[1-9][0-9]*")) throw new IllegalArgumentException();
             return Integer.parseInt(value);
         } catch (IllegalArgumentException e) {
-            throw new CheckoutException(400, "INVALID_PROPOSAL_QUERY", "Informe apenas page como inteiro positivo.");
+            throw new ApiException(400, "INVALID_PROPOSAL_QUERY", "Informe apenas page como inteiro positivo.");
         }
     }
 
     private static ProposalRequest parse(HttpExchange exchange) throws IOException {
         String type = exchange.getRequestHeaders().getFirst("Content-Type");
         if (type == null || !type.split(";", 2)[0].strip().equalsIgnoreCase("application/json"))
-            throw new CheckoutException(415, "UNSUPPORTED_MEDIA_TYPE", "Envie application/json em UTF-8.");
+            throw new ApiException(415, "UNSUPPORTED_MEDIA_TYPE", "Envie application/json em UTF-8.");
         byte[] bytes = exchange.getRequestBody().readNBytes(32769);
-        if (bytes.length > 32768) throw new CheckoutException(413, "PAYLOAD_TOO_LARGE", "Corpo excede 32 KiB.");
+        if (bytes.length > 32768) throw new ApiException(413, "PAYLOAD_TOO_LARGE", "Corpo excede 32 KiB.");
         try {
             String json = StandardCharsets.UTF_8
                     .newDecoder()
@@ -176,7 +176,7 @@ public class ProposalHandler implements HttpHandler {
             }
             return new ProposalRequest(expected, specifications, components, days);
         } catch (IOException | IllegalArgumentException | IllegalStateException e) {
-            throw new CheckoutException(
+            throw new ApiException(
                     400,
                     "INVALID_PROPOSAL",
                     "Informe versão esperada, especificações, componentes com valores decimais em texto e prazo de 1 a 365 dias úteis.");
@@ -189,8 +189,8 @@ public class ProposalHandler implements HttpHandler {
         return Integer.parseInt(value);
     }
 
-    private static CheckoutException notFound() {
-        return new CheckoutException(404, "NOT_FOUND", "Recurso não encontrado.");
+    private static ApiException notFound() {
+        return new ApiException(404, "NOT_FOUND", "Recurso não encontrado.");
     }
 
     private static void error(HttpExchange exchange, int status, String code, String message) throws IOException {

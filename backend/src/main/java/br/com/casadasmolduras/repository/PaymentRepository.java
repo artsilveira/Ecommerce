@@ -1,7 +1,7 @@
 package br.com.casadasmolduras.repository;
 
 import br.com.casadasmolduras.config.DatabaseConnection;
-import br.com.casadasmolduras.exception.CheckoutException;
+import br.com.casadasmolduras.exception.ApiException;
 import br.com.casadasmolduras.model.OrderDetail;
 import br.com.casadasmolduras.model.PaymentAttempt;
 import br.com.casadasmolduras.model.PaymentRequest;
@@ -43,7 +43,7 @@ public class PaymentRepository {
                     try (ResultSet result = statement.executeQuery()) {
                         if (result.next()) {
                             if (!requestHash.equals(result.getString("request_hash")))
-                                throw new CheckoutException(
+                                throw new ApiException(
                                         409,
                                         "PAYMENT_IDEMPOTENCY_CONFLICT",
                                         "Esta confirmação já está associada a outra tentativa de pagamento.");
@@ -58,8 +58,7 @@ public class PaymentRepository {
                 }
                 if (order.status().equals("EXPIRED")) throw expired();
                 if (!order.status().equals("PENDING_PAYMENT"))
-                    throw new CheckoutException(
-                            409, "ORDER_NOT_PAYABLE", "Este pedido não está disponível para pagamento.");
+                    throw new ApiException(409, "ORDER_NOT_PAYABLE", "Este pedido não está disponível para pagamento.");
                 ensureWithinDeadline(connection, orderId);
                 PaymentGateway.Decision decision = gateway.simulate(request, order.amount());
                 List<long[]> quantities = new ArrayList<>();
@@ -185,8 +184,7 @@ public class PaymentRepository {
                     statement.setObject(2, key);
                     try (ResultSet result = statement.executeQuery()) {
                         if (!result.next())
-                            throw new CheckoutException(
-                                    404, "PAYMENT_NOT_FOUND", "Tentativa de pagamento não encontrada.");
+                            throw new ApiException(404, "PAYMENT_NOT_FOUND", "Tentativa de pagamento não encontrada.");
                         id = result.getLong(1);
                     }
                 }
@@ -207,7 +205,7 @@ public class PaymentRepository {
             statement.setLong(1, orderId);
             statement.setLong(2, userId);
             try (ResultSet result = statement.executeQuery()) {
-                if (!result.next()) throw new CheckoutException(404, "ORDER_NOT_FOUND", "Pedido não encontrado.");
+                if (!result.next()) throw new ApiException(404, "ORDER_NOT_FOUND", "Pedido não encontrado.");
                 return new LockedOrder(result.getString("status"), result.getBigDecimal("total"));
             }
         }
@@ -236,8 +234,8 @@ public class PaymentRepository {
                 result.getObject("created_at", OffsetDateTime.class).toInstant().toString());
     }
 
-    private static CheckoutException expired() {
-        return new CheckoutException(
+    private static ApiException expired() {
+        return new ApiException(
                 409, "ORDER_EXPIRED", "A reserva expirou. Escolha as peças novamente para criar outro pedido.");
     }
 }

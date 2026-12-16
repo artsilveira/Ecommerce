@@ -41,7 +41,7 @@ public class AdminOrderHandler implements HttpHandler {
                 error(exchange, 401, "UNAUTHORIZED", "Entre na sua conta para continuar.");
             } catch (ForbiddenRequestException exception) {
                 error(exchange, 403, "FORBIDDEN", "Origem ou token CSRF inválido. Atualize sua sessão.");
-            } catch (CheckoutException exception) {
+            } catch (ApiException exception) {
                 error(exchange, exception.status(), exception.code(), exception.getMessage());
             } catch (SQLException exception) {
                 LOGGER.log(Level.SEVERE, "Falha na administração de pedidos. SQLState: {0}", exception.getSQLState());
@@ -76,7 +76,7 @@ public class AdminOrderHandler implements HttpHandler {
         }
         if (exchange.getRequestURI().getRawQuery() != null
                 && !exchange.getRequestURI().getRawQuery().isEmpty())
-            throw new CheckoutException(
+            throw new ApiException(
                     400, "INVALID_ADMIN_QUERY", "Detalhes e atualizações não aceitam parâmetros na URL.");
         String[] parts = path.split("/", -1);
         if (parts.length < 5 || !parts[1].equals("api") || !parts[2].equals("admin") || !parts[3].equals("orders"))
@@ -90,14 +90,13 @@ public class AdminOrderHandler implements HttpHandler {
             if (!parts[4].matches("[1-9][0-9]*")) throw new NumberFormatException();
             id = Long.parseLong(parts[4]);
         } catch (NumberFormatException exception) {
-            throw new CheckoutException(400, "INVALID_ORDER_ID", "Identificador de pedido inválido.");
+            throw new ApiException(400, "INVALID_ORDER_ID", "Identificador de pedido inválido.");
         }
         method(exchange, transition || cancellation ? "POST" : "GET");
         if (cancellation) {
             List<String> keys = exchange.getRequestHeaders().getOrDefault("Idempotency-Key", List.of());
             if (keys.size() != 1)
-                throw new CheckoutException(
-                        400, "INVALID_IDEMPOTENCY_KEY", "Informe uma chave UUID em Idempotency-Key.");
+                throw new ApiException(400, "INVALID_IDEMPOTENCY_KEY", "Informe uma chave UUID em Idempotency-Key.");
             UUID key = uuid(keys.getFirst());
             Map<String, String> fields = fields(
                     exchange,
@@ -108,7 +107,7 @@ public class AdminOrderHandler implements HttpHandler {
             try {
                 request = new OrderCancellationRequest(fields.get("expectedStatus"), fields.get("reason"));
             } catch (IllegalArgumentException exception) {
-                throw new CheckoutException(
+                throw new ApiException(
                         400,
                         "INVALID_ORDER_CANCELLATION",
                         "Informe expectedStatus e motivo de 1 a 500 caracteres válidos.");
@@ -118,8 +117,7 @@ public class AdminOrderHandler implements HttpHandler {
         } else if (transition) {
             List<String> keys = exchange.getRequestHeaders().getOrDefault("Idempotency-Key", List.of());
             if (keys.size() != 1)
-                throw new CheckoutException(
-                        400, "INVALID_IDEMPOTENCY_KEY", "Informe uma chave UUID em Idempotency-Key.");
+                throw new ApiException(400, "INVALID_IDEMPOTENCY_KEY", "Informe uma chave UUID em Idempotency-Key.");
             UUID key = uuid(keys.getFirst());
             var result = orders.transition(actorId, id, key, parse(exchange));
             JsonResponse.send(exchange, result.replayed() ? 200 : 201, result);
@@ -145,7 +143,7 @@ public class AdminOrderHandler implements HttpHandler {
             return new AdminOrderFilter(
                     Integer.parseInt(rawPage), fields.get("status"), fields.get("fulfillmentMethod"));
         } catch (IllegalArgumentException exception) {
-            throw new CheckoutException(
+            throw new ApiException(
                     400,
                     "INVALID_ADMIN_QUERY",
                     "Informe página positiva, status e modalidade válidos, sem parâmetros repetidos ou desconhecidos.");
@@ -162,7 +160,7 @@ public class AdminOrderHandler implements HttpHandler {
             return new OrderTransitionRequest(
                     fields.get("expectedStatus"), fields.get("newStatus"), fields.get("reason"));
         } catch (IllegalArgumentException exception) {
-            throw new CheckoutException(
+            throw new ApiException(
                     400,
                     "INVALID_ORDER_TRANSITION",
                     "Informe expectedStatus, newStatus e motivo de 1 a 500 caracteres válidos.");
@@ -173,9 +171,9 @@ public class AdminOrderHandler implements HttpHandler {
             throws IOException {
         String type = exchange.getRequestHeaders().getFirst("Content-Type");
         if (type == null || !type.split(";", 2)[0].strip().equalsIgnoreCase("application/json"))
-            throw new CheckoutException(415, "UNSUPPORTED_MEDIA_TYPE", "Envie application/json em UTF-8.");
+            throw new ApiException(415, "UNSUPPORTED_MEDIA_TYPE", "Envie application/json em UTF-8.");
         byte[] bytes = exchange.getRequestBody().readNBytes(8193);
-        if (bytes.length > 8192) throw new CheckoutException(413, "PAYLOAD_TOO_LARGE", "Corpo excede 8 KiB.");
+        if (bytes.length > 8192) throw new ApiException(413, "PAYLOAD_TOO_LARGE", "Corpo excede 8 KiB.");
         try {
             String json = StandardCharsets.UTF_8
                     .newDecoder()
@@ -199,26 +197,26 @@ public class AdminOrderHandler implements HttpHandler {
             }
             return fields;
         } catch (IOException | IllegalArgumentException | IllegalStateException exception) {
-            throw new CheckoutException(400, code, message);
+            throw new ApiException(400, code, message);
         }
     }
 
     private static void method(HttpExchange exchange, String expected) {
         if (!exchange.getRequestMethod().equals(expected)) {
             exchange.getResponseHeaders().set("Allow", expected);
-            throw new CheckoutException(405, "METHOD_NOT_ALLOWED", "Método não permitido.");
+            throw new ApiException(405, "METHOD_NOT_ALLOWED", "Método não permitido.");
         }
     }
 
     private static UUID uuid(String value) {
         if (value == null
                 || !value.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))
-            throw new CheckoutException(400, "INVALID_IDEMPOTENCY_KEY", "Chave UUID inválida.");
+            throw new ApiException(400, "INVALID_IDEMPOTENCY_KEY", "Chave UUID inválida.");
         return UUID.fromString(value);
     }
 
-    private static CheckoutException notFound() {
-        return new CheckoutException(404, "NOT_FOUND", "Recurso não encontrado.");
+    private static ApiException notFound() {
+        return new ApiException(404, "NOT_FOUND", "Recurso não encontrado.");
     }
 
     private static void error(HttpExchange exchange, int status, String code, String message) throws IOException {
