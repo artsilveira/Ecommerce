@@ -5,6 +5,7 @@ import { currency, useApi } from './api'
 import { OrderError, orderDate, orderRequest, postOptions, useOrderData } from './orders'
 import type { DeliveryOptions } from './orders'
 import { pieceNames } from './quotes'
+import { RefundList } from './SupportPages'
 import type { Proposal } from './proposals'
 import { clearOperationKey, clearPendingApproval, customOrderStatus, operationKey, readPendingApproval, readyDate, savePendingApproval, zoneNames } from './customOrders'
 import type { Approval, ApprovalRequest, ApprovalReview, CustomOrder, CustomOrderPage, CustomOrderPaymentSubmission, CustomOrderTransition, Fulfillment, PendingApproval, Zone } from './customOrders'
@@ -168,6 +169,23 @@ function TransitionForm({ auth, order, onChanged }: { auth: Auth; order: CustomO
   </section>
 }
 
+function CancelBeforeDeposit({ auth, order, onChanged }: { auth: Auth; order: CustomOrder; onChanged: (order: CustomOrder, notice?: Notice) => void }) {
+  const [busy, setBusy] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const [error, setError] = useState('')
+  const submitting = useRef(false)
+  async function cancel() {
+    if (!auth.session || submitting.current) return
+    submitting.current = true; setBusy(true); setError('')
+    try { onChanged(await orderRequest<CustomOrder>(`/api/custom-orders/${order.id}/cancel`, postOptions(auth.session.csrfToken)), { ok: true, text: 'Encomenda cancelada. Nenhum valor foi cobrado.' }) }
+    catch (error) {
+      setError(error instanceof Error ? error.message : 'Não foi possível cancelar a encomenda.')
+      if (error instanceof OrderError && error.status === 401) void auth.refresh()
+    } finally { submitting.current = false; setBusy(false) }
+  }
+  return <section className="mt-6" aria-label="Cancelamento da encomenda">{error && <p role="alert" className="form-error mt-3">{error}</p>}{confirming ? <div className="notice mt-3"><p>Cancelar a encomenda #{order.id}? A proposta aprovada não poderá ser reaproveitada.</p><div className="mt-4 flex flex-wrap gap-5"><button className="button" disabled={busy} onClick={() => void cancel()}>{busy ? 'Cancelando…' : 'Confirmar cancelamento'}</button><button className="text-link py-3" disabled={busy} onClick={() => setConfirming(false)}>Manter encomenda</button></div></div> : <button className="text-link py-3" onClick={() => setConfirming(true)}>Cancelar encomenda antes do sinal</button>}</section>
+}
+
 function OrderDetails({ auth, id, admin }: { auth: Auth; id: string; admin: boolean }) {
   const resource = useOrderData<CustomOrder>(`/api/${admin ? 'admin/' : ''}custom-orders/${id}`, auth.session!.user.id)
   const [notice, setNotice] = useState<Notice | null>(null)
@@ -178,9 +196,12 @@ function OrderDetails({ auth, id, admin }: { auth: Auth; id: string; admin: bool
   const order = resource.data
   return <><section className="checkout-review mt-6" aria-label="Dados da encomenda"><p className="order-state">{customOrderStatus[order.status] ?? order.status}</p><dl className="account-data mt-6">{order.customer && <><div><dt>Cliente</dt><dd>{order.customer.name}</dd></div><div><dt>Email</dt><dd className="break-words">{order.customer.email}</dd></div></>}<div><dt>Peça</dt><dd>{pieceNames[order.productType] ?? order.productType}</dd></div><div><dt>Orçamento</dt><dd><a className="text-link" href={`#${admin ? 'admin/' : ''}quote/${order.quoteId}`}>#{order.quoteId} · Versão {order.revisionNumber}</a></dd></div><div><dt>Recebimento</dt><dd>{order.fulfillmentMethod === 'PICKUP' ? 'Retirada na loja' : `Entrega · ${zoneNames[order.deliveryZone!]}`}</dd></div><div><dt>Destinatário</dt><dd className="break-words">{order.recipientName}</dd></div>{order.deliveryAddress && <div><dt>Endereço</dt><dd className="whitespace-pre-wrap break-words">{order.deliveryAddress}</dd></div>}<div><dt>Aprovada em</dt><dd>{orderDate(order.createdAt)}</dd></div></dl><p className="mt-6 font-semibold">Especificações aprovadas</p><p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed">{order.specifications}</p><Amounts value={order} /><p className="mt-5 text-sm leading-relaxed text-stone-600">Produção de {order.productionDays} dias úteis, iniciada após a confirmação do sinal. O saldo é pago antes da retirada ou entrega. Encomendas não utilizam o estoque de peças prontas.</p>{order.productionStartedAt && order.expectedReadyDate && <p className="notice mt-5">Produção iniciada em {orderDate(order.productionStartedAt)}. Previsão de conclusão: {readyDate(order.expectedReadyDate)}.</p>}</section>
     {!admin && (order.status === 'AWAITING_DEPOSIT' || (order.status === 'AWAITING_BALANCE' && order.balanceAmount > 0)) && <InstallmentPayment key={order.status} auth={auth} order={order} onChanged={changed} />}
+    {!admin && order.status === 'AWAITING_DEPOSIT' && <CancelBeforeDeposit key={`cancel-${order.status}`} auth={auth} order={order} onChanged={changed} />}
+    {!admin && !['AWAITING_DEPOSIT', 'CANCELLED'].includes(order.status) && <a className="text-link mt-6 inline-block py-3" href={`#support/new/custom-order/${order.id}`}>Precisa de ajuda com esta encomenda? Abrir solicitação →</a>}
     {notice && <p role="status" className={notice.ok ? 'form-success mt-6' : 'form-warning mt-6'}>{notice.text}</p>}
     {admin && <TransitionForm key={order.status} auth={auth} order={order} onChanged={changed} />}
     <section className="mt-8" aria-labelledby="custom-order-payments"><h2 id="custom-order-payments" className="display-title text-2xl">Pagamentos</h2>{order.payments.length ? <ul className="mt-4">{order.payments.map(payment => <li key={payment.id} className="payment-attempt"><div><strong className="text-sm">{payment.installment === 'DEPOSIT' ? 'Sinal' : 'Saldo'} · {payment.status === 'APPROVED' ? 'Aprovado' : 'Recusado'} · {payment.paymentMethod === 'PIX' ? 'Pix' : 'Cartão à vista'}</strong><p className="mt-2 text-xs text-stone-600">Tentativa #{payment.id} · {orderDate(payment.createdAt)}</p></div><span className="text-sm">{currency(payment.amount)}</span></li>)}</ul> : <p className="mt-4 text-sm text-stone-600">Nenhuma tentativa de pagamento registrada.</p>}</section>
+    <RefundList refunds={order.refunds ?? []} />
     <section className="mt-8" aria-labelledby="custom-order-history"><h2 id="custom-order-history" className="display-title text-2xl">Histórico</h2><ol className="mt-4 grid gap-3">{order.history.map((entry, index) => <li key={index} className="admin-card"><p className="font-semibold">{entry.previousStatus ? `${customOrderStatus[entry.previousStatus] ?? entry.previousStatus} → ` : ''}{customOrderStatus[entry.newStatus] ?? entry.newStatus}</p><p className="mt-2 text-sm">{entry.reason}</p><p className="mt-2 text-xs text-stone-600">{orderDate(entry.createdAt)}{admin && entry.performedBy ? ` · ${entry.performedBy}` : ''}</p></li>)}</ol></section>
     <button className="text-link mt-6 py-3" onClick={resource.refresh}>Atualizar encomenda</button></>
 }

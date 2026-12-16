@@ -174,3 +174,7 @@ Cliente aprova a versão vigente da proposta, escolhe retirada ou entrega e cria
 ## Pagamento do sinal, do saldo e produção
 
 Cliente paga por simulação o sinal, que inicia a produção e define a previsão de conclusão em dias úteis, e depois o saldo, que libera a encomenda para retirada ou entrega. Administração registra as etapas Em produção, Aguardando saldo, Pronto, Em entrega e Concluído com motivo e histórico. Ativação local: executar [docs/CUSTOM-ORDER-PAYMENTS-SETUP.sql](docs/CUSTOM-ORDER-PAYMENTS-SETUP.sql) no pgAdmin como proprietário e reiniciar Application. Contrato em [docs/CUSTOM-ORDER-PAYMENTS.md](docs/CUSTOM-ORDER-PAYMENTS.md).
+
+## Atendimento, cancelamento e reembolso
+
+Cliente abre solicitações de cancelamento, avaria, troca em até 30 dias ou alteração de encomenda e acompanha a decisão. Administração analisa, resolve ou recusa e pode registrar reembolso simulado; a reposição de estoque é opcional e nunca automática para avaria. Pedido pago antes da preparação pode ser cancelado pela administração com reembolso e reposição; encomenda pode ser cancelada pelo cliente antes do sinal. Ativação local: executar [docs/SUPPORT-REQUESTS-SETUP.sql](docs/SUPPORT-REQUESTS-SETUP.sql) no pgAdmin como proprietário e reiniciar Application. Contrato em [docs/SUPPORT-REQUESTS.md](docs/SUPPORT-REQUESTS.md).

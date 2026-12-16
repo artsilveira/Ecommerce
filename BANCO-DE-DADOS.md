@@ -209,3 +209,7 @@ docs/CUSTOM-ORDERS-SETUP.sql, a aplicar manualmente pelo pgAdmin, acrescenta ide
 ## 17. Pagamentos de encomendas
 
 custom_order_payments existente na instância local (inspeção de 15/12/2026): identity PK; FK para custom_orders; installment_type DEPOSIT/BALANCE; payment_method PIX/CARD; status APPROVED/DECLINED; amount positivo; UNIQUE(custom_order_id, idempotency_key); request_hash; failure_code somente na recusa; created_at. docs/CUSTOM-ORDER-PAYMENTS-SETUP.sql cria o índice único parcial de uma aprovação por parcela e o índice por encomenda e concede SELECT, INSERT por coluna, USAGE da sequência e UPDATE apenas de custom_orders.status e production_started_at. Contrato em docs/CUSTOM-ORDER-PAYMENTS.md.
+
+## 18. Atendimento e reembolsos
+
+support_requests e refunds existentes na instância local (inspeção de 15/12/2026, sem registros). docs/SUPPORT-REQUESTS-SETUP.sql acrescenta a support_requests idempotency_key, request_hash, decision_key e decision_hash; cria índices únicos de chave, de uma solicitação em andamento por pedido ou encomenda e de um reembolso aprovado por pagamento; concede SELECT, INSERT por coluna, UPDATE das colunas de decisão e USAGE das sequências; revoga INSERT em custom_orders.deposit_amount e balance_amount. Reposição após reembolso usa stock_movements RETURN. Contrato em docs/SUPPORT-REQUESTS.md.
