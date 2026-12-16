@@ -59,7 +59,12 @@ public class PaymentRepository {
                 if (order.status().equals("EXPIRED")) throw expired();
                 if (!order.status().equals("PENDING_PAYMENT"))
                     throw new ApiException(409, "ORDER_NOT_PAYABLE", "Este pedido não está disponível para pagamento.");
-                ensureWithinDeadline(connection, orderId);
+                if (pastDeadline(connection, orderId)) {
+                    orders.release(
+                            connection, orderId, null, "EXPIRED", "Prazo de reserva encerrado antes do pagamento.");
+                    connection.commit();
+                    throw expired();
+                }
                 PaymentGateway.Decision decision = gateway.simulate(request, order.amount());
                 List<long[]> quantities = new ArrayList<>();
                 if (decision.status().equals("APPROVED")) {
@@ -72,7 +77,12 @@ public class PaymentRepository {
                     }
                     if (quantities.isEmpty()) throw new SQLException("Pedido sem itens.", "23514");
                 }
-                ensureWithinDeadline(connection, orderId);
+                if (pastDeadline(connection, orderId)) {
+                    orders.release(
+                            connection, orderId, null, "EXPIRED", "Prazo de reserva encerrado antes do pagamento.");
+                    connection.commit();
+                    throw expired();
+                }
                 long paymentId;
                 try (PreparedStatement statement = connection.prepareStatement(
                         "INSERT INTO public.payment_attempts (order_id, payment_method, status, amount, idempotency_key, request_hash, failure_code) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id")) {
@@ -139,20 +149,14 @@ public class PaymentRepository {
         }
     }
 
-    private void ensureWithinDeadline(Connection connection, long orderId) throws SQLException {
-        boolean expired;
+    private static boolean pastDeadline(Connection connection, long orderId) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(
                 "SELECT reservation_expires_at <= clock_timestamp() FROM public.orders WHERE id = ?")) {
             statement.setLong(1, orderId);
             try (ResultSet result = statement.executeQuery()) {
                 result.next();
-                expired = result.getBoolean(1);
+                return result.getBoolean(1);
             }
-        }
-        if (expired) {
-            orders.release(connection, orderId, null, "EXPIRED", "Prazo de reserva encerrado antes do pagamento.");
-            connection.commit();
-            throw expired();
         }
     }
 

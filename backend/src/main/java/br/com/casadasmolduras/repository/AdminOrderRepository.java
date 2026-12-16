@@ -22,13 +22,13 @@ public class AdminOrderRepository {
     }
 
     public AdminOrderPage list(AdminOrderFilter filter) throws SQLException {
-        orders.expirePending();
+        String status = OrderRepository.effectiveStatus("o.");
         String sql = """
-            SELECT o.id, o.status, o.fulfillment_method, o.recipient_name, u.name AS customer_name,
+            SELECT o.id, %s AS status, o.fulfillment_method, o.recipient_name, u.name AS customer_name,
                    u.email AS customer_email, o.total, o.created_at
             FROM public.orders o JOIN public.users u ON u.id = o.user_id
             WHERE 1=1
-            """ + (filter.status() == null ? "" : " AND o.status = ?")
+            """.formatted(status) + (filter.status() == null ? "" : " AND " + status + " = ?")
                 + (filter.fulfillmentMethod() == null ? "" : " AND o.fulfillment_method = ?")
                 + " ORDER BY o.id DESC LIMIT 21 OFFSET ?";
         try (Connection connection = open();
@@ -59,7 +59,6 @@ public class AdminOrderRepository {
     }
 
     public AdminOrderDetail find(long id) throws SQLException {
-        orders.expirePending();
         try (Connection connection = open()) {
             connection.setReadOnly(true);
             connection.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
