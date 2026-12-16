@@ -2,8 +2,11 @@ package br.com.casadasmolduras.handler;
 
 import br.com.casadasmolduras.config.AuthSettings;
 import br.com.casadasmolduras.exception.PasswordResetException;
+import br.com.casadasmolduras.exception.ServerBusyException;
+import br.com.casadasmolduras.exception.TooManyAttemptsException;
 import br.com.casadasmolduras.http.JsonResponse;
 import br.com.casadasmolduras.model.PasswordResetConfirmation;
+import br.com.casadasmolduras.security.AuthThrottle;
 import br.com.casadasmolduras.service.PasswordResetService;
 import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
@@ -33,10 +36,12 @@ public class PasswordResetHandler implements HttpHandler {
     private static final String CONFIRM_PATH = "/api/auth/password-reset/confirm";
     private final PasswordResetService service;
     private final AuthSettings settings;
+    private final AuthThrottle throttle;
 
-    public PasswordResetHandler(PasswordResetService service, AuthSettings settings) {
+    public PasswordResetHandler(PasswordResetService service, AuthSettings settings, AuthThrottle throttle) {
         this.service = service;
         this.settings = settings;
+        this.throttle = throttle;
     }
 
     @Override
@@ -62,6 +67,13 @@ public class PasswordResetHandler implements HttpHandler {
                 error(exchange, 403, "FORBIDDEN", "Origem inválida.");
                 return;
             }
+            try {
+                throttle.passwordResetAttempt(exchange);
+            } catch (TooManyAttemptsException exception) {
+                exchange.getResponseHeaders().set("Retry-After", Long.toString(exception.retryAfterSeconds()));
+                error(exchange, 429, "TOO_MANY_ATTEMPTS", exception.getMessage());
+                return;
+            }
             String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
             if (contentType == null || !contentType.split(";", 2)[0].strip().equalsIgnoreCase("application/json")) {
                 error(exchange, 415, "UNSUPPORTED_MEDIA_TYPE", "Envie application/json em UTF-8.");
@@ -77,6 +89,9 @@ public class PasswordResetHandler implements HttpHandler {
                 else confirm(exchange, body);
             } catch (PasswordResetException exception) {
                 error(exchange, 400, exception.code(), exception.getMessage());
+            } catch (ServerBusyException exception) {
+                exchange.getResponseHeaders().set("Retry-After", "5");
+                error(exchange, 503, "SERVER_BUSY", exception.getMessage());
             } catch (SQLException exception) {
                 LOGGER.log(Level.SEVERE, "Falha na redefinição de senha. SQLState: {0}", exception.getSQLState());
                 error(exchange, 500, "INTERNAL_SERVER_ERROR", "Não foi possível redefinir a senha.");

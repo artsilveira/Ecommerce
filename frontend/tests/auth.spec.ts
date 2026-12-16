@@ -102,6 +102,15 @@ test('login inválido permite nova tentativa e senha pode ser exibida', async ({
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
+test('excesso de tentativas mostra o tempo de espera informado pelo servidor', async ({ page }) => {
+  await page.route('**/api/auth/me', route => route.fulfill({ status: 401, json: {} }))
+  await page.route('**/api/auth/login', route => route.fulfill({ status: 429, headers: { 'Retry-After': '900' }, json: { error: 'TOO_MANY_ATTEMPTS', message: 'Muitas tentativas em pouco tempo. Tente novamente em 15 minutos.' } }))
+  await page.goto('/#login')
+  await fillLogin(page)
+  await expect(page.getByRole('alert')).toContainText('Tente novamente em 15 minutos')
+  await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeEnabled()
+})
+
 test('falha de consulta permite recuperação e sessão expirada remove dados', async ({ page }) => {
   let status = 500
   await page.route('**/api/auth/me', route => route.fulfill({ status, json: status === 200 ? session : {} }))

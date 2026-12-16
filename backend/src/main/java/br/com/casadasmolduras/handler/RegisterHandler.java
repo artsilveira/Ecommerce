@@ -1,9 +1,12 @@
 package br.com.casadasmolduras.handler;
 
 import br.com.casadasmolduras.exception.EmailAlreadyRegisteredException;
+import br.com.casadasmolduras.exception.ServerBusyException;
+import br.com.casadasmolduras.exception.TooManyAttemptsException;
 import br.com.casadasmolduras.http.JsonResponse;
 import br.com.casadasmolduras.model.RegisterRequest;
 import br.com.casadasmolduras.model.RegisteredUser;
+import br.com.casadasmolduras.security.AuthThrottle;
 import br.com.casadasmolduras.service.RegistrationService;
 import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
@@ -28,9 +31,11 @@ public class RegisterHandler implements HttpHandler {
     private static final int MAX_BODY_BYTES = 16 * 1024;
     private static final Set<String> FIELDS = Set.of("name", "email", "password");
     private final RegistrationService service;
+    private final AuthThrottle throttle;
 
-    public RegisterHandler(RegistrationService service) {
+    public RegisterHandler(RegistrationService service, AuthThrottle throttle) {
         this.service = service;
+        this.throttle = throttle;
     }
 
     @Override
@@ -49,6 +54,13 @@ public class RegisterHandler implements HttpHandler {
             String query = exchange.getRequestURI().getRawQuery();
             if (query != null && !query.isEmpty()) {
                 error(exchange, 400, "INVALID_QUERY", "Cadastro não aceita parâmetros na URL.");
+                return;
+            }
+            try {
+                throttle.registrationAttempt(exchange);
+            } catch (TooManyAttemptsException exception) {
+                exchange.getResponseHeaders().set("Retry-After", Long.toString(exception.retryAfterSeconds()));
+                error(exchange, 429, "TOO_MANY_ATTEMPTS", exception.getMessage());
                 return;
             }
             String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
@@ -75,6 +87,10 @@ public class RegisterHandler implements HttpHandler {
                 user = service.register(request);
             } catch (EmailAlreadyRegisteredException exception) {
                 error(exchange, 409, "EMAIL_ALREADY_REGISTERED", "Email já cadastrado.");
+                return;
+            } catch (ServerBusyException exception) {
+                exchange.getResponseHeaders().set("Retry-After", "5");
+                error(exchange, 503, "SERVER_BUSY", exception.getMessage());
                 return;
             } catch (SQLException exception) {
                 LOGGER.log(Level.SEVERE, "Falha no cadastro de cliente. SQLState: {0}", exception.getSQLState());

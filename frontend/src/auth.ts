@@ -18,9 +18,10 @@ async function authRequest<T>(path: string, options: RequestInit = {}): Promise<
     throw new AuthError(0, 'NETWORK_ERROR', 'Não foi possível conectar. Verifique sua conexão e tente novamente.')
   }
   if (!response.ok) {
-    const body = await response.json().catch(() => ({})) as { error?: string }
+    const body = await response.json().catch(() => ({})) as { error?: string; message?: string }
     const code = body.error ?? 'UNKNOWN_ERROR'
     const message = response.status === 401 ? 'Email ou senha inválidos, ou sessão expirada.'
+      : (code === 'TOO_MANY_ATTEMPTS' || code === 'SERVER_BUSY') && body.message ? body.message
       : code === 'EMAIL_ALREADY_REGISTERED' ? 'Este email já está cadastrado. Entre na sua conta.'
       : code === 'INVALID_RESET_TOKEN' ? 'Este link de redefinição é inválido, já foi usado ou expirou. Solicite um novo link.'
       : code === 'INVALID_PASSWORD' ? 'A nova senha deve conter de 15 a 128 caracteres e não pode conter apenas espaços.'

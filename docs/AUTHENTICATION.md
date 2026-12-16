@@ -78,6 +78,6 @@ Login e me devem retornar os mesmos dados públicos de usuário; logout retorna 
 
 Testes automatizados usam repositórios controlados e hashing real: login, erro genérico de credenciais, rotação, revogação, expiração, conta inativa, atributos de cookie, CSRF, origem, corpo e contrato HTTP. Não alteram o PostgreSQL.
 
-Limites atuais: duração absoluta sem timeout por inatividade; sem limite de tentativas de login persistido, MFA ou verificação de email. A recuperação de senha por email revoga todas as sessões da conta ao definir a nova senha. Políticas de bloqueio, limpeza de sessões e integração de implantação HTTPS pertencem aos próximos incrementos. O fluxo atual é destinado ao ambiente local de demonstração.
+Limites atuais: duração absoluta sem timeout por inatividade; sem MFA ou verificação de email. Tentativas de login, cadastro e redefinição são limitadas em memória por endereço e, no login, por email, com resposta 429 e Retry-After; os valores estão no README. Sessões vencidas há mais de 30 dias são apagadas diariamente. A recuperação de senha por email revoga todas as sessões da conta ao definir a nova senha. Timeout por inatividade e integração de implantação HTTPS pertencem aos próximos incrementos. O fluxo atual é destinado ao ambiente local de demonstração.
 
 Referências: [OWASP Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) e [OWASP CSRF Prevention](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html).

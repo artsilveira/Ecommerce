@@ -17,6 +17,14 @@ public final class DatabaseConnection {
         return DriverManager.getConnection(url, user, password);
     }
 
+    public static boolean isAvailable() {
+        try (Connection connection = open()) {
+            return connection.isValid(2);
+        } catch (SQLException | IllegalStateException exception) {
+            return false;
+        }
+    }
+
     private static String requiredEnvironmentVariable(String name) {
         String value = System.getenv(name);
 

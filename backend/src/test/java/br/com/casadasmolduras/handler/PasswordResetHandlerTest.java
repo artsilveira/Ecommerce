@@ -8,6 +8,7 @@ import br.com.casadasmolduras.model.RegisteredUser;
 import br.com.casadasmolduras.model.UserCredentials;
 import br.com.casadasmolduras.repository.PasswordResetRepository;
 import br.com.casadasmolduras.repository.UserRepository;
+import br.com.casadasmolduras.security.AuthThrottle;
 import br.com.casadasmolduras.security.PasswordHasher;
 import br.com.casadasmolduras.security.SessionTokens;
 import br.com.casadasmolduras.service.PasswordResetService;
@@ -28,6 +29,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -62,7 +64,7 @@ class PasswordResetHandlerTest {
         var service = new PasswordResetService(users, tokens, HASHER, outbox, settings, Runnable::run);
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
-        server.createContext("/api/auth/password-reset", new PasswordResetHandler(service, new AuthSettings(baseUrl, false)));
+        server.createContext("/api/auth/password-reset", new PasswordResetHandler(service, new AuthSettings(baseUrl, false), new AuthThrottle(Clock.systemUTC(), false)));
         server.start();
         client = HttpClient.newHttpClient();
     }
@@ -211,6 +213,18 @@ class PasswordResetHandlerTest {
         tokens.fail = false;
         outbox.fail = true;
         assertEquals(202, post("request", "{\"email\":\"cliente@exemplo.test\"}").statusCode());
+        assertTrue(outbox.sent.isEmpty());
+    }
+
+    @Test
+    void requestsFromTheSameAddressAreLimited() throws Exception {
+        for (int attempt = 0; attempt < 10; attempt++) {
+            assertEquals(202, post("request", "{\"email\":\"ninguem@exemplo.test\"}").statusCode());
+        }
+        var blocked = post("request", "{\"email\":\"cliente@exemplo.test\"}");
+        assertEquals(429, blocked.statusCode());
+        assertTrue(blocked.body().contains("TOO_MANY_ATTEMPTS"));
+        assertEquals("900", blocked.headers().firstValue("Retry-After").orElseThrow());
         assertTrue(outbox.sent.isEmpty());
     }
 

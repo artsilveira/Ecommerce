@@ -3,8 +3,12 @@ package br.com.casadasmolduras.handler;
 import br.com.casadasmolduras.config.AuthSettings;
 import br.com.casadasmolduras.exception.AuthenticationException;
 import br.com.casadasmolduras.exception.ForbiddenRequestException;
+import br.com.casadasmolduras.exception.ServerBusyException;
+import br.com.casadasmolduras.exception.TooManyAttemptsException;
 import br.com.casadasmolduras.http.JsonResponse;
 import br.com.casadasmolduras.model.LoginRequest;
+import br.com.casadasmolduras.model.LoginResult;
+import br.com.casadasmolduras.security.AuthThrottle;
 import br.com.casadasmolduras.security.SessionTokens;
 import br.com.casadasmolduras.service.AuthenticationService;
 import com.google.gson.Strictness;
@@ -31,10 +35,12 @@ public class AuthHandler implements HttpHandler {
     private static final Logger LOGGER = Logger.getLogger(AuthHandler.class.getName());
     private final AuthenticationService service;
     private final AuthSettings settings;
+    private final AuthThrottle throttle;
 
-    public AuthHandler(AuthenticationService service, AuthSettings settings) {
+    public AuthHandler(AuthenticationService service, AuthSettings settings, AuthThrottle throttle) {
         this.service = service;
         this.settings = settings;
+        this.throttle = throttle;
     }
 
     @Override
@@ -75,6 +81,12 @@ public class AuthHandler implements HttpHandler {
                 error(exchange, 401, "UNAUTHORIZED", "Email ou senha inválidos, ou sessão indisponível.");
             } catch (ForbiddenRequestException exception) {
                 error(exchange, 403, "FORBIDDEN", "Origem ou token CSRF inválido.");
+            } catch (TooManyAttemptsException exception) {
+                exchange.getResponseHeaders().set("Retry-After", Long.toString(exception.retryAfterSeconds()));
+                error(exchange, 429, "TOO_MANY_ATTEMPTS", exception.getMessage());
+            } catch (ServerBusyException exception) {
+                exchange.getResponseHeaders().set("Retry-After", "5");
+                error(exchange, 503, "SERVER_BUSY", exception.getMessage());
             } catch (SQLException exception) {
                 LOGGER.log(Level.SEVERE, "Falha na autenticação. SQLState: {0}", exception.getSQLState());
                 error(exchange, 500, "INTERNAL_SERVER_ERROR", "Não foi possível concluir a autenticação.");
@@ -86,6 +98,7 @@ public class AuthHandler implements HttpHandler {
     }
 
     private void login(HttpExchange exchange) throws IOException, SQLException {
+        throttle.loginAttempt(exchange);
         String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
         if (contentType == null || !contentType.split(";", 2)[0].strip().equalsIgnoreCase("application/json")) {
             error(exchange, 415, "UNSUPPORTED_MEDIA_TYPE", "Envie application/json em UTF-8.");
@@ -103,7 +116,15 @@ public class AuthHandler implements HttpHandler {
             error(exchange, 400, "INVALID_LOGIN", "Informe somente email e senha válidos em um objeto JSON.");
             return;
         }
-        var result = service.login(request, readToken(exchange));
+        throttle.loginAllowedFor(request.email());
+        LoginResult result;
+        try {
+            result = service.login(request, readToken(exchange));
+        } catch (AuthenticationException exception) {
+            throttle.loginFailed(request.email());
+            throw exception;
+        }
+        throttle.loginSucceeded(request.email());
         exchange.getResponseHeaders().add("Set-Cookie", cookie(result.token(), AuthenticationService.SESSION_DURATION.toSeconds()));
         JsonResponse.send(exchange, 200, Map.of("user", result.user(), "csrfToken", SessionTokens.csrfToken(result.token())));
     }

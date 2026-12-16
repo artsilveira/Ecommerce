@@ -11,7 +11,7 @@ Ecommerce de molduras, quadros e espelhos com backend Java sem framework web, pe
 - Recuperação de senha por link de uso único enviado por email (SMTP real, como Gmail, ou arquivo local).
 - Modelo e repositório de categorias ativas.
 - Verificação manual de consulta ao banco por DatabaseConnectionTest.
-- Servidor HTTP local com GET /health e resposta textual OK.
+- Servidor HTTP local com GET /health, que responde OK quando o banco está acessível e 503 quando não está.
 - GET /api/categories com categorias ativas em JSON e tratamento de erros HTTP.
 - GET /api/products com busca, categoria, preço, medidas, acabamento, ordenação e paginação.
 - GET /api/products/{id} com descrição, variações e imagens.
@@ -40,7 +40,7 @@ Abrir backend/pom.xml como projeto Maven e sincronizar as dependências. Configu
 | DB_USER | Papel de aplicação ecommerce_app |
 | DB_PASSWORD | Senha definida localmente para o papel de aplicação |
 
-Executar br.com.casadasmolduras.DatabaseConnectionTest para listar as categorias ativas. Executar br.com.casadasmolduras.Application para iniciar o servidor em http://127.0.0.1:8080. GET /health retorna OK. GET /api/categories consulta o PostgreSQL e exige as variáveis de conexão na execução de Application. /health permanece independente do banco.
+Executar br.com.casadasmolduras.DatabaseConnectionTest para listar as categorias ativas. Executar br.com.casadasmolduras.Application para iniciar o servidor em http://127.0.0.1:8080. GET /health retorna OK com o banco acessível e 503 DATABASE_UNAVAILABLE caso contrário. GET /api/categories consulta o PostgreSQL e exige as variáveis de conexão na execução de Application.
 
 Credenciais são externas ao código. Configurações locais de execução da IDE não integram o repositório. Estrutura e dados do PostgreSQL não são criados automaticamente pela aplicação; o commit do código não constitui backup do banco.
 
@@ -146,6 +146,12 @@ Configuração, contrato de erros, proteção de origem, atributos de cookie e t
 ## Recuperação de senha
 
 Na tela de login, Esqueci minha senha envia um link válido por 30 minutos e de uso único. A resposta é sempre a mesma, exista ou não a conta, e há limite de três pedidos por hora. Por padrão o email vira um arquivo .eml na pasta outbox/ do diretório de execução; com MAIL_TRANSPORT=smtp é enviado de verdade, por exemplo pelo Gmail com senha de app, conforme [docs/EMAIL.md](docs/EMAIL.md). Ao salvar a nova senha, todas as sessões da conta são encerradas. Ativação local: executar [docs/PASSWORD-RESET-SETUP.sql](docs/PASSWORD-RESET-SETUP.sql) no pgAdmin como proprietário e reiniciar Application. Contrato em [docs/PASSWORD-RESET.md](docs/PASSWORD-RESET.md).
+
+## Limites de tentativas e limpeza
+
+Login aceita 30 requisições por endereço a cada 15 minutos e bloqueia o email por 15 minutos depois de 10 senhas erradas; um login correto zera a contagem. Cadastro aceita 10 requisições por endereço por hora e redefinição de senha, 10 a cada 15 minutos. O excesso responde 429 TOO_MANY_ATTEMPTS com Retry-After. No máximo 8 cálculos de senha rodam ao mesmo tempo; quando todos estão ocupados por mais de 5 segundos, a resposta é 503 SERVER_BUSY. Os contadores ficam em memória e recomeçam quando Application reinicia. Atrás de um proxy reverso que acrescenta X-Forwarded-For, defina TRUST_PROXY=true para contar pelo endereço do cliente.
+
+Uma vez por dia, sessões e links de redefinição vencidos há mais de 30 dias são apagados. Ativação local: executar [docs/RETENTION-GRANTS.sql](docs/RETENTION-GRANTS.sql) no pgAdmin como proprietário e reiniciar Application.
 
 ## Frontend do catálogo
 
