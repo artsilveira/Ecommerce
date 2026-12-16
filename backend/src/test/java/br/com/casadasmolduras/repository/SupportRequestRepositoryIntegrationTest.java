@@ -48,6 +48,7 @@ class SupportRequestRepositoryIntegrationTest{
         BigDecimal total=new BigDecimal("89.90").multiply(BigDecimal.valueOf(quantity));
         long id=number("INSERT INTO orders(user_id,status,fulfillment_method,recipient_name,subtotal,shipping_fee,total,idempotency_key,request_hash) VALUES (?,?,'PICKUP','Carla',?,0,?,?,?) RETURNING id",user,status,total,total,UUID.randomUUID(),"a".repeat(64));
         sql("INSERT INTO order_items(order_id,product_variant_id,product_name,sku,material,finish,width_cm,height_cm,measurement_reference,quantity,unit_price) VALUES (?,?,'Moldura Lisboa','SKU','Madeira','Natural',30,40,'INTERNAL',?,89.90)",id,variant,quantity);
+        if(status.equals("PENDING_PAYMENT"))sql("UPDATE product_variants SET reserved_quantity=reserved_quantity+? WHERE id=?",quantity,variant);
         if(!status.equals("PENDING_PAYMENT"))sql("INSERT INTO payment_attempts(order_id,payment_method,status,amount,idempotency_key,request_hash) VALUES (?,'PIX','APPROVED',?,?,?)",id,total,UUID.randomUUID(),"b".repeat(64));
         if(status.equals("COMPLETED"))sql("INSERT INTO order_history(order_id,previous_status,new_status,reason,operation_key) VALUES (?,'READY_FOR_PICKUP','COMPLETED','Retirado.',?)",id,UUID.randomUUID());
         return id;

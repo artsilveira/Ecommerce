@@ -9,8 +9,10 @@ import java.sql.SQLException;
 import java.time.Duration;
 
 public class PasswordResetRepository {
+    protected Connection open() throws SQLException { return DatabaseConnection.open(); }
+
     public boolean create(long userId, String tokenHash, Duration validity, int hourlyLimit) throws SQLException {
-        try (Connection connection = DatabaseConnection.open()) {
+        try (Connection connection = open()) {
             connection.setAutoCommit(false);
             try {
                 boolean created = create(connection, userId, tokenHash, validity, hourlyLimit);
@@ -24,7 +26,7 @@ public class PasswordResetRepository {
     }
 
     public boolean resetPassword(String tokenHash, String passwordHash) throws SQLException {
-        try (Connection connection = DatabaseConnection.open()) {
+        try (Connection connection = open()) {
             connection.setAutoCommit(false);
             try {
                 boolean changed = resetPassword(connection, tokenHash, passwordHash);
