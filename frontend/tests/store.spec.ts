@@ -2,16 +2,27 @@ import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 const store = {
-  name: 'Casa das Molduras', tagline: 'Seus momentos, nossa arte.', description: 'Molduras, quadros e espelhos para transformar ambientes.',
-  email: 'atendimento@loja.test', address: 'Rua das Artes, 120', phone: '(11) 4000-1234', phoneUrl: 'tel:+551140001234',
-  hours: 'Segunda a sexta, 09h às 18h', whatsappUrl: 'https://wa.me/5511940001234',
-  faq: [{ question: 'Posso retirar na loja?', answer: 'Sim, a retirada é gratuita.' }, { question: 'Fazem entrega?', answer: 'Nas zonas Central e Bairros.' }],
+  name: 'Casa das Molduras',
+  tagline: 'Seus momentos, nossa arte.',
+  description: 'Molduras, quadros e espelhos para transformar ambientes.',
+  email: 'atendimento@loja.test',
+  address: 'Rua das Artes, 120',
+  phone: '(11) 4000-1234',
+  phoneUrl: 'tel:+551140001234',
+  hours: 'Segunda a sexta, 09h às 18h',
+  whatsappUrl: 'https://wa.me/5511940001234',
+  faq: [
+    { question: 'Posso retirar na loja?', answer: 'Sim, a retirada é gratuita.' },
+    { question: 'Fazem entrega?', answer: 'Nas zonas Central e Bairros.' },
+  ],
 }
 async function setup(page: Page, info: object = store) {
-  await page.route('**/api/auth/me', route => route.fulfill({ status: 401, json: { error: 'UNAUTHENTICATED' } }))
-  await page.route('**/api/categories', route => route.fulfill({ json: [] }))
-  await page.route('**/api/products?*', route => route.fulfill({ json: { items: [], page: 1, pageSize: 12, hasNext: false } }))
-  await page.route('**/api/store', route => route.fulfill({ json: info }))
+  await page.route('**/api/auth/me', (route) => route.fulfill({ status: 401, json: { error: 'UNAUTHENTICATED' } }))
+  await page.route('**/api/categories', (route) => route.fulfill({ json: [] }))
+  await page.route('**/api/products?*', (route) =>
+    route.fulfill({ json: { items: [], page: 1, pageSize: 12, hasNext: false } }),
+  )
+  await page.route('**/api/store', (route) => route.fulfill({ json: info }))
 }
 
 test('página sobre mostra descrição e contatos configurados', async ({ page }) => {
@@ -24,7 +35,10 @@ test('página sobre mostra descrição e contatos configurados', async ({ page }
   await expect(contacts.getByRole('link', { name: '(11) 4000-1234' })).toHaveAttribute('href', 'tel:+551140001234')
   await expect(contacts.getByRole('link', { name: /WhatsApp/ })).toHaveAttribute('href', 'https://wa.me/5511940001234')
   await expect(contacts.getByRole('link', { name: /WhatsApp/ })).toHaveAttribute('rel', 'noopener noreferrer')
-  await expect(contacts.getByRole('link', { name: 'atendimento@loja.test' })).toHaveAttribute('href', 'mailto:atendimento@loja.test')
+  await expect(contacts.getByRole('link', { name: 'atendimento@loja.test' })).toHaveAttribute(
+    'href',
+    'mailto:atendimento@loja.test',
+  )
   await expect(contacts.getByText('Segunda a sexta, 09h às 18h')).toBeVisible()
   await expect(contacts.getByRole('link', { name: /Instagram|mapa/ })).toHaveCount(0)
 })
@@ -64,7 +78,10 @@ test('rodapé usa os dados da loja e leva às páginas institucionais', async ({
 test('falha ao carregar mostra aviso e tenta de novo', async ({ page }) => {
   await setup(page)
   let calls = 0
-  await page.route('**/api/store', route => { calls++; return calls === 1 ? route.fulfill({ status: 500 }) : route.fulfill({ json: store }) })
+  await page.route('**/api/store', (route) => {
+    calls++
+    return calls === 1 ? route.fulfill({ status: 500 }) : route.fulfill({ json: store })
+  })
   await page.goto('/#faq')
   await expect(page.getByRole('alert')).toContainText('Não foi possível carregar as informações da loja')
   await expect(page.getByRole('contentinfo').getByText('Casa das Molduras')).toBeVisible()

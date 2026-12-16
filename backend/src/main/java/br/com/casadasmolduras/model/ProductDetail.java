@@ -11,8 +11,7 @@ public record ProductDetail(
         Category category,
         boolean featured,
         List<ProductVariant> variants,
-        List<ProductImage> images
-) {
+        List<ProductImage> images) {
 
     public ProductDetail {
         variants = List.copyOf(variants);

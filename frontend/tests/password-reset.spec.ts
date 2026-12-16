@@ -2,20 +2,25 @@ import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 const token = 'a'.repeat(43)
-const neutral = 'Se o email estiver cadastrado, enviaremos um link para redefinir a senha. Confira também a caixa de spam.'
+const neutral =
+  'Se o email estiver cadastrado, enviaremos um link para redefinir a senha. Confira também a caixa de spam.'
 const newPassword = 'Uma nova frase longa de teste!'
 
 async function mockBase(page: Page) {
-  await page.route('**/api/categories', route => route.fulfill({ json: [] }))
-  await page.route('**/api/products?*', route => route.fulfill({ json: { items: [], page: 1, pageSize: 12, hasNext: false } }))
-  await page.route('**/api/auth/me', route => route.fulfill({ status: 401, json: { error: 'UNAUTHORIZED' } }))
+  await page.route('**/api/categories', (route) => route.fulfill({ json: [] }))
+  await page.route('**/api/products?*', (route) =>
+    route.fulfill({ json: { items: [], page: 1, pageSize: 12, hasNext: false } }),
+  )
+  await page.route('**/api/auth/me', (route) => route.fulfill({ status: 401, json: { error: 'UNAUTHORIZED' } }))
 }
 
-test.beforeEach(async ({ page }) => { await mockBase(page) })
+test.beforeEach(async ({ page }) => {
+  await mockBase(page)
+})
 
 test('login oferece recuperação e o pedido mostra resposta neutra', async ({ page }) => {
   const requests: unknown[] = []
-  await page.route('**/api/auth/password-reset/request', async route => {
+  await page.route('**/api/auth/password-reset/request', async (route) => {
     requests.push(route.request().postDataJSON())
     await route.fulfill({ status: 202, json: { message: neutral } })
   })
@@ -33,7 +38,7 @@ test('login oferece recuperação e o pedido mostra resposta neutra', async ({ p
 
 test('link válido redefine a senha, limpa o token do endereço e leva ao login', async ({ page }) => {
   const bodies: unknown[] = []
-  await page.route('**/api/auth/password-reset/confirm', async route => {
+  await page.route('**/api/auth/password-reset/confirm', async (route) => {
     bodies.push(route.request().postDataJSON())
     await route.fulfill({ json: { message: 'Senha redefinida. Entre com a nova senha.' } })
   })
@@ -53,13 +58,18 @@ test('link válido redefine a senha, limpa o token do endereço e leva ao login'
   await page.getByRole('button', { name: 'Salvar nova senha' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Senha redefinida' })).toBeVisible()
   expect(bodies).toEqual([{ token, password: newPassword }])
-  expect(await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } }))).toEqual({ local: {}, session: {} })
+  expect(await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } }))).toEqual({
+    local: {},
+    session: {},
+  })
   await page.getByRole('link', { name: 'Entrar com a nova senha' }).click()
   await expect(page.getByRole('heading', { name: 'Bem-vindo de volta' })).toBeVisible()
 })
 
 test('link vencido ou usado mostra orientação para pedir outro', async ({ page }) => {
-  await page.route('**/api/auth/password-reset/confirm', route => route.fulfill({ status: 400, json: { error: 'INVALID_RESET_TOKEN', message: 'Link inválido.' } }))
+  await page.route('**/api/auth/password-reset/confirm', (route) =>
+    route.fulfill({ status: 400, json: { error: 'INVALID_RESET_TOKEN', message: 'Link inválido.' } }),
+  )
   await page.goto(`/#reset-password/${token}`)
   await page.getByLabel('Nova senha', { exact: true }).fill(newPassword)
   await page.getByLabel('Confirmar nova senha', { exact: true }).fill(newPassword)

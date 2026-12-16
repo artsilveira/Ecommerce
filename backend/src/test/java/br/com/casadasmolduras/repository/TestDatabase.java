@@ -1,11 +1,11 @@
 package br.com.casadasmolduras.repository;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 final class TestDatabase {
 
@@ -22,11 +22,12 @@ final class TestDatabase {
     }
 
     void requireIsolated() throws SQLException {
-        assumeTrue("isolated".equals(System.getenv("TEST_DB_ALLOW_WRITES")),
+        assumeTrue(
+                "isolated".equals(System.getenv("TEST_DB_ALLOW_WRITES")),
                 "Bancos de teste descartáveis não habilitados");
         try (var connection = owner();
-             var statement = connection.createStatement();
-             var result = statement.executeQuery("SELECT current_user, current_database()")) {
+                var statement = connection.createStatement();
+                var result = statement.executeQuery("SELECT current_user, current_database()")) {
             result.next();
             assertEquals(OWNER, result.getString(1));
             assertEquals(name, result.getString(2));

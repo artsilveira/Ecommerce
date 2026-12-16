@@ -1,5 +1,7 @@
 package br.com.casadasmolduras.handler;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import br.com.casadasmolduras.config.AuthSettings;
 import br.com.casadasmolduras.config.PasswordResetSettings;
 import br.com.casadasmolduras.mail.EmailMessage;
@@ -15,12 +17,6 @@ import br.com.casadasmolduras.service.PasswordResetService;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpServer;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -38,16 +34,22 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class PasswordResetHandlerTest {
     private static final PasswordHasher HASHER = new PasswordHasher();
     private static final String OLD_PASSWORD = "Uma frase longa antiga!";
     private static final String NEW_PASSWORD = "Outra frase longa e nova!";
-    private static final RegisteredUser USER = new RegisteredUser(7, "Cliente Teste", "cliente@exemplo.test", "CUSTOMER");
-    private static final RegisteredUser INACTIVE = new RegisteredUser(8, "Conta Inativa", "inativa@exemplo.test", "CUSTOMER");
-    private static final Pattern LINK = Pattern.compile("http://127\\.0\\.0\\.1:5173/#reset-password/([A-Za-z0-9_-]{43})");
+    private static final RegisteredUser USER =
+            new RegisteredUser(7, "Cliente Teste", "cliente@exemplo.test", "CUSTOMER");
+    private static final RegisteredUser INACTIVE =
+            new RegisteredUser(8, "Conta Inativa", "inativa@exemplo.test", "CUSTOMER");
+    private static final Pattern LINK =
+            Pattern.compile("http://127\\.0\\.0\\.1:5173/#reset-password/([A-Za-z0-9_-]{43})");
     private HttpServer server;
     private HttpClient client;
     private String baseUrl;
@@ -64,15 +66,21 @@ class PasswordResetHandlerTest {
         var service = new PasswordResetService(users, tokens, HASHER, outbox, settings, Runnable::run);
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
-        server.createContext("/api/auth/password-reset", new PasswordResetHandler(service, new AuthSettings(baseUrl, false), new AuthThrottle(Clock.systemUTC(), false)));
+        server.createContext(
+                "/api/auth/password-reset",
+                new PasswordResetHandler(
+                        service, new AuthSettings(baseUrl, false), new AuthThrottle(Clock.systemUTC(), false)));
         server.start();
         client = HttpClient.newHttpClient();
     }
 
     @AfterEach
     void stop() {
-        try { if (client != null) client.close(); }
-        finally { if (server != null) server.stop(0); }
+        try {
+            if (client != null) client.close();
+        } finally {
+            if (server != null) server.stop(0);
+        }
     }
 
     @Test
@@ -80,7 +88,9 @@ class PasswordResetHandlerTest {
         var response = post("request", "{\"email\":\"  Cliente@Exemplo.TEST \"}");
         assertEquals(202, response.statusCode());
         assertEquals("no-store", response.headers().firstValue("Cache-Control").orElseThrow());
-        assertEquals(PasswordResetHandler.REQUEST_MESSAGE, json(response).get("message").getAsString());
+        assertEquals(
+                PasswordResetHandler.REQUEST_MESSAGE,
+                json(response).get("message").getAsString());
         assertEquals(1, outbox.sent.size());
         EmailMessage email = outbox.sent.getFirst();
         assertEquals(USER.email(), email.to());
@@ -111,7 +121,9 @@ class PasswordResetHandlerTest {
         for (int attempt = 0; attempt < 5; attempt++) {
             var response = post("request", "{\"email\":\"cliente@exemplo.test\"}");
             assertEquals(202, response.statusCode());
-            assertEquals(PasswordResetHandler.REQUEST_MESSAGE, json(response).get("message").getAsString());
+            assertEquals(
+                    PasswordResetHandler.REQUEST_MESSAGE,
+                    json(response).get("message").getAsString());
         }
         assertEquals(3, outbox.sent.size());
     }
@@ -169,8 +181,17 @@ class PasswordResetHandlerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "[]", "{}", "{\"email\":1}", "{\"email\":\"sem-arroba\"}", "{\"email\":\"a@b.c\",\"role\":\"ADMIN\"}",
-        "{\"email\":\"a@b.c\",\"email\":\"d@e.f\"}", "{\"email\":\"a@b.c\"} {}"})
+    @ValueSource(
+            strings = {
+                "",
+                "[]",
+                "{}",
+                "{\"email\":1}",
+                "{\"email\":\"sem-arroba\"}",
+                "{\"email\":\"a@b.c\",\"role\":\"ADMIN\"}",
+                "{\"email\":\"a@b.c\",\"email\":\"d@e.f\"}",
+                "{\"email\":\"a@b.c\"} {}"
+            })
     void invalidRequestBodiesAreRejected(String body) throws Exception {
         var response = post("request", body);
         assertEquals(400, response.statusCode());
@@ -181,21 +202,46 @@ class PasswordResetHandlerTest {
     @Test
     void invalidConfirmBodiesAreRejected() throws Exception {
         assertEquals(400, post("confirm", "{\"token\":\"x\"}").statusCode());
-        assertEquals(400, post("confirm", "{\"token\":\"x\",\"password\":\"y\",\"userId\":7}").statusCode());
+        assertEquals(
+                400,
+                post("confirm", "{\"token\":\"x\",\"password\":\"y\",\"userId\":7}")
+                        .statusCode());
         assertEquals(400, post("confirm", "{\"token\":1,\"password\":\"y\"}").statusCode());
     }
 
     @Test
     void protocolRulesMatchTheOtherAuthenticationRoutes() throws Exception {
-        assertEquals(405, send(HttpRequest.newBuilder(URI.create(baseUrl + "/api/auth/password-reset/request")).GET()).statusCode());
+        assertEquals(
+                405,
+                send(HttpRequest.newBuilder(URI.create(baseUrl + "/api/auth/password-reset/request"))
+                                .GET())
+                        .statusCode());
         assertEquals(404, post("other", "{}").statusCode());
-        assertEquals(400, send(builder("request?x=1", "{\"email\":\"cliente@exemplo.test\"}")).statusCode());
-        assertEquals(415, send(HttpRequest.newBuilder(URI.create(baseUrl + "/api/auth/password-reset/request"))
-            .header("Content-Type", "text/plain").POST(HttpRequest.BodyPublishers.ofString("{}"))).statusCode());
-        assertEquals(413, post("request", "{\"email\":\"" + "a".repeat(17000) + "\"}").statusCode());
-        assertEquals(403, send(builder("request", "{\"email\":\"cliente@exemplo.test\"}").header("Origin", "http://evil.example")).statusCode());
-        assertEquals(403, send(builder("request", "{\"email\":\"cliente@exemplo.test\"}").header("Sec-Fetch-Site", "cross-site")).statusCode());
-        assertEquals(202, send(builder("request", "{\"email\":\"cliente@exemplo.test\"}").header("Origin", baseUrl)).statusCode());
+        assertEquals(
+                400,
+                send(builder("request?x=1", "{\"email\":\"cliente@exemplo.test\"}"))
+                        .statusCode());
+        assertEquals(
+                415,
+                send(HttpRequest.newBuilder(URI.create(baseUrl + "/api/auth/password-reset/request"))
+                                .header("Content-Type", "text/plain")
+                                .POST(HttpRequest.BodyPublishers.ofString("{}")))
+                        .statusCode());
+        assertEquals(
+                413,
+                post("request", "{\"email\":\"" + "a".repeat(17000) + "\"}").statusCode());
+        assertEquals(
+                403,
+                send(builder("request", "{\"email\":\"cliente@exemplo.test\"}").header("Origin", "http://evil.example"))
+                        .statusCode());
+        assertEquals(
+                403,
+                send(builder("request", "{\"email\":\"cliente@exemplo.test\"}").header("Sec-Fetch-Site", "cross-site"))
+                        .statusCode());
+        assertEquals(
+                202,
+                send(builder("request", "{\"email\":\"cliente@exemplo.test\"}").header("Origin", baseUrl))
+                        .statusCode());
     }
 
     @Test
@@ -209,17 +255,20 @@ class PasswordResetHandlerTest {
     @Test
     void failuresWhileSendingKeepTheNeutralResponse() throws Exception {
         tokens.fail = true;
-        assertEquals(202, post("request", "{\"email\":\"cliente@exemplo.test\"}").statusCode());
+        assertEquals(
+                202, post("request", "{\"email\":\"cliente@exemplo.test\"}").statusCode());
         tokens.fail = false;
         outbox.fail = true;
-        assertEquals(202, post("request", "{\"email\":\"cliente@exemplo.test\"}").statusCode());
+        assertEquals(
+                202, post("request", "{\"email\":\"cliente@exemplo.test\"}").statusCode());
         assertTrue(outbox.sent.isEmpty());
     }
 
     @Test
     void requestsFromTheSameAddressAreLimited() throws Exception {
         for (int attempt = 0; attempt < 10; attempt++) {
-            assertEquals(202, post("request", "{\"email\":\"ninguem@exemplo.test\"}").statusCode());
+            assertEquals(
+                    202, post("request", "{\"email\":\"ninguem@exemplo.test\"}").statusCode());
         }
         var blocked = post("request", "{\"email\":\"cliente@exemplo.test\"}");
         assertEquals(429, blocked.statusCode());
@@ -241,8 +290,8 @@ class PasswordResetHandlerTest {
 
     private HttpRequest.Builder builder(String path, String body) {
         return HttpRequest.newBuilder(URI.create(baseUrl + "/api/auth/password-reset/" + path))
-            .header("Content-Type", "application/json; charset=utf-8")
-            .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8));
+                .header("Content-Type", "application/json; charset=utf-8")
+                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8));
     }
 
     private HttpResponse<String> send(HttpRequest.Builder builder) throws Exception {
@@ -261,7 +310,9 @@ class PasswordResetHandlerTest {
 
     private static class Users extends UserRepository {
         String hash = HASHER.hash(OLD_PASSWORD);
-        @Override public Optional<UserCredentials> findCredentialsByEmail(String email) {
+
+        @Override
+        public Optional<UserCredentials> findCredentialsByEmail(String email) {
             if (email.equals(USER.email())) return Optional.of(new UserCredentials(USER, hash, true));
             if (email.equals(INACTIVE.email())) return Optional.of(new UserCredentials(INACTIVE, hash, false));
             return Optional.empty();
@@ -269,28 +320,35 @@ class PasswordResetHandlerTest {
     }
 
     private class Tokens extends PasswordResetRepository {
-        private record Entry(long userId, boolean expired, boolean used, boolean invalidated) { }
+        private record Entry(long userId, boolean expired, boolean used, boolean invalidated) {}
+
         final Map<String, Entry> entries = new HashMap<>();
         int requests;
         int revokedSessions;
         boolean fail;
 
-        @Override public boolean create(long userId, String tokenHash, Duration validity, int hourlyLimit) throws SQLException {
+        @Override
+        public boolean create(long userId, String tokenHash, Duration validity, int hourlyLimit) throws SQLException {
             if (fail) throw new SQLException("DB_DETAIL_SENTINEL", "08006");
             if (requests >= hourlyLimit) return false;
             requests++;
-            entries.replaceAll((hash, entry) -> entry.userId() == userId && !entry.used() ? new Entry(userId, entry.expired(), false, true) : entry);
+            entries.replaceAll((hash, entry) -> entry.userId() == userId && !entry.used()
+                    ? new Entry(userId, entry.expired(), false, true)
+                    : entry);
             entries.put(tokenHash, new Entry(userId, false, false, false));
             return true;
         }
 
-        @Override public boolean resetPassword(String tokenHash, String passwordHash) throws SQLException {
+        @Override
+        public boolean resetPassword(String tokenHash, String passwordHash) throws SQLException {
             if (fail) throw new SQLException("DB_DETAIL_SENTINEL", "08006");
             Entry entry = entries.get(tokenHash);
             if (entry == null || entry.expired() || entry.used() || entry.invalidated()) return false;
             users.hash = passwordHash;
             entries.put(tokenHash, new Entry(entry.userId(), false, true, false));
-            entries.replaceAll((hash, other) -> other.userId() == entry.userId() && !other.used() ? new Entry(other.userId(), other.expired(), false, true) : other);
+            entries.replaceAll((hash, other) -> other.userId() == entry.userId() && !other.used()
+                    ? new Entry(other.userId(), other.expired(), false, true)
+                    : other);
             revokedSessions++;
             return true;
         }
@@ -303,7 +361,9 @@ class PasswordResetHandlerTest {
     private static class Outbox implements Mailer {
         final List<EmailMessage> sent = new ArrayList<>();
         boolean fail;
-        @Override public void send(EmailMessage message) throws IOException {
+
+        @Override
+        public void send(EmailMessage message) throws IOException {
             if (fail) throw new IOException("falha simulada");
             sent.add(message);
         }

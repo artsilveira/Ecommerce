@@ -7,8 +7,10 @@ public record AuthSettings(String appOrigin, boolean secureCookie) {
         if (appOrigin == null) throw new IllegalArgumentException("Origem obrigatória.");
         URI uri = URI.create(appOrigin);
         if ((!"http".equals(uri.getScheme()) && !"https".equals(uri.getScheme()))
-                || uri.getHost() == null || uri.getUserInfo() != null
-                || uri.getRawQuery() != null || uri.getRawFragment() != null
+                || uri.getHost() == null
+                || uri.getUserInfo() != null
+                || uri.getRawQuery() != null
+                || uri.getRawFragment() != null
                 || (!uri.getPath().isEmpty() && !uri.getPath().equals("/"))
                 || uri.getPort() > 65535) {
             throw new IllegalArgumentException("APP_ORIGIN deve ser uma origem HTTP ou HTTPS.");

@@ -9,9 +9,13 @@ import java.util.Map;
 
 public class StoreHandler implements HttpHandler {
     private final StoreSettings settings;
-    public StoreHandler(StoreSettings settings) { this.settings = settings; }
 
-    @Override public void handle(HttpExchange exchange) throws IOException {
+    public StoreHandler(StoreSettings settings) {
+        this.settings = settings;
+    }
+
+    @Override
+    public void handle(HttpExchange exchange) throws IOException {
         try (exchange) {
             if (!exchange.getRequestURI().getPath().equals("/api/store")) {
                 JsonResponse.send(exchange, 404, Map.of("error", "NOT_FOUND", "message", "Recurso não encontrado."));
@@ -19,7 +23,8 @@ public class StoreHandler implements HttpHandler {
             }
             if (!exchange.getRequestMethod().equals("GET")) {
                 exchange.getResponseHeaders().set("Allow", "GET");
-                JsonResponse.send(exchange, 405, Map.of("error", "METHOD_NOT_ALLOWED", "message", "Método não permitido."));
+                JsonResponse.send(
+                        exchange, 405, Map.of("error", "METHOD_NOT_ALLOWED", "message", "Método não permitido."));
                 return;
             }
             exchange.getResponseHeaders().set("Cache-Control", "no-cache");

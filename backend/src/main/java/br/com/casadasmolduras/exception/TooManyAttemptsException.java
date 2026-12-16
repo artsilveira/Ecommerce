@@ -10,11 +10,16 @@ public class TooManyAttemptsException extends RuntimeException {
     }
 
     private TooManyAttemptsException(long seconds) {
-        super("Muitas tentativas em pouco tempo. Tente novamente em " + minutes(seconds) + (minutes(seconds) == 1 ? " minuto." : " minutos."));
+        super("Muitas tentativas em pouco tempo. Tente novamente em " + minutes(seconds)
+                + (minutes(seconds) == 1 ? " minuto." : " minutos."));
         this.retryAfterSeconds = seconds;
     }
 
-    public long retryAfterSeconds() { return retryAfterSeconds; }
+    public long retryAfterSeconds() {
+        return retryAfterSeconds;
+    }
 
-    private static long minutes(long seconds) { return (seconds + 59) / 60; }
+    private static long minutes(long seconds) {
+        return (seconds + 59) / 60;
+    }
 }

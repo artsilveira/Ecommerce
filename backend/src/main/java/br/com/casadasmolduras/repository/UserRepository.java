@@ -4,12 +4,11 @@ import br.com.casadasmolduras.config.DatabaseConnection;
 import br.com.casadasmolduras.exception.EmailAlreadyRegisteredException;
 import br.com.casadasmolduras.model.RegisteredUser;
 import br.com.casadasmolduras.model.UserCredentials;
-import java.util.Optional;
-
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.Optional;
 
 public class UserRepository {
     public RegisteredUser createCustomer(String name, String email, String passwordHash) throws SQLException {
@@ -20,19 +19,16 @@ public class UserRepository {
             RETURNING id, name, email, role
             """;
 
-        try (
-            Connection connection = DatabaseConnection.open();
-            PreparedStatement statement = connection.prepareStatement(sql)
-        ) {
+        try (Connection connection = DatabaseConnection.open();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, name);
             statement.setString(2, email);
             statement.setString(3, passwordHash);
             try (ResultSet result = statement.executeQuery()) {
                 if (!result.next()) throw new EmailAlreadyRegisteredException();
                 return new RegisteredUser(
-                    result.getLong("id"), result.getString("name"),
-                    result.getString("email"), result.getString("role")
-                );
+                        result.getLong("id"), result.getString("name"),
+                        result.getString("email"), result.getString("role"));
             }
         }
     }
@@ -43,18 +39,19 @@ public class UserRepository {
             FROM public.users
             WHERE lower(trim(email)) = ?
             """;
-        try (
-            Connection connection = DatabaseConnection.open();
-            PreparedStatement statement = connection.prepareStatement(sql)
-        ) {
+        try (Connection connection = DatabaseConnection.open();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, email);
             try (ResultSet result = statement.executeQuery()) {
                 if (!result.next()) return Optional.empty();
                 return Optional.of(new UserCredentials(
-                    new RegisteredUser(result.getLong("id"), result.getString("name"),
-                        result.getString("email"), result.getString("role")),
-                    result.getString("password_hash"), result.getBoolean("is_active")
-                ));
+                        new RegisteredUser(
+                                result.getLong("id"),
+                                result.getString("name"),
+                                result.getString("email"),
+                                result.getString("role")),
+                        result.getString("password_hash"),
+                        result.getBoolean("is_active")));
             }
         }
     }

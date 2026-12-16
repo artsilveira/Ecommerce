@@ -1,21 +1,17 @@
 package br.com.casadasmolduras.handler;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import br.com.casadasmolduras.model.Category;
 import br.com.casadasmolduras.model.ProductDetail;
-import br.com.casadasmolduras.model.ProductPage;
-import br.com.casadasmolduras.model.ProductSummary;
-import br.com.casadasmolduras.model.ProductSort;
 import br.com.casadasmolduras.model.ProductFilter;
+import br.com.casadasmolduras.model.ProductPage;
+import br.com.casadasmolduras.model.ProductSort;
+import br.com.casadasmolduras.model.ProductSummary;
 import br.com.casadasmolduras.repository.ProductRepository;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpServer;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-
 import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -27,8 +23,11 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class ProductHandlerTest {
 
@@ -60,7 +59,9 @@ class ProductHandlerTest {
     void keepsUnfilteredListingAndDefaultPage() throws Exception {
         var response = request("/api/products", "GET");
         assertEquals(200, response.statusCode());
-        assertEquals("application/json; charset=UTF-8", response.headers().firstValue("Content-Type").orElseThrow());
+        assertEquals(
+                "application/json; charset=UTF-8",
+                response.headers().firstValue("Content-Type").orElseThrow());
         assertEquals(1, repository.lastPage);
         assertNull(repository.lastCategory);
         JsonObject body = json(response);
@@ -71,12 +72,13 @@ class ProductHandlerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {
-        "category=molduras&page=1",
-        "page=1&category=molduras",
-        "category=%6Dolduras&page=%31",
-        "category=molduras"
-    })
+    @ValueSource(
+            strings = {
+                "category=molduras&page=1",
+                "page=1&category=molduras",
+                "category=%6Dolduras&page=%31",
+                "category=molduras"
+            })
     void acceptsCategoryAndPageInAnyOrder(String query) throws Exception {
         var response = request("/api/products?" + query, "GET");
         assertEquals(200, response.statusCode());
@@ -84,7 +86,13 @@ class ProductHandlerTest {
         assertEquals(1, repository.lastPage);
         var items = json(response).getAsJsonArray("items");
         assertEquals(1, items.size());
-        assertEquals("molduras", items.get(0).getAsJsonObject().getAsJsonObject("category").get("slug").getAsString());
+        assertEquals(
+                "molduras",
+                items.get(0)
+                        .getAsJsonObject()
+                        .getAsJsonObject("category")
+                        .get("slug")
+                        .getAsString());
     }
 
     @Test
@@ -107,29 +115,52 @@ class ProductHandlerTest {
 
     @Test
     void allowsHyphenatedSlug() throws Exception {
-        assertEquals(200, request("/api/products?category=molduras-decorativas", "GET").statusCode());
+        assertEquals(
+                200,
+                request("/api/products?category=molduras-decorativas", "GET").statusCode());
         assertEquals("molduras-decorativas", repository.lastCategory);
     }
 
     @Test
     void validatesSlugLengthAfterDecoding() throws Exception {
-        assertEquals(200, request("/api/products?category=" + "a".repeat(120), "GET").statusCode());
+        assertEquals(
+                200, request("/api/products?category=" + "a".repeat(120), "GET").statusCode());
         int callsBefore = repository.calls;
-        assertEquals(400, request("/api/products?category=" + "a".repeat(121), "GET").statusCode());
+        assertEquals(
+                400, request("/api/products?category=" + "a".repeat(121), "GET").statusCode());
         assertEquals(callsBefore, repository.calls);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {
-        "category=", "category", "category=%20", "category=Molduras",
-        "category=-molduras", "category=molduras-", "category=molduras--pretas",
-        "category=molduras_pretas", "category=molduras%2Fpretas", "category=molduras+pretas",
-        "category=molduras&category=quadros", "category=molduras&%63ategory=quadros",
-        "category=molduras&page=1&page=2", "category=molduras&foo=bar",
-        "category=molduras&", "&category=molduras", "page=0", "page=-1", "page=abc",
-        "page=1.5", "page=", "page=2147483648", "unknown=value", "page=%ZZ",
-        "category=x%27%20OR%201%3D1--", "category=%252Fmolduras"
-    })
+    @ValueSource(
+            strings = {
+                "category=",
+                "category",
+                "category=%20",
+                "category=Molduras",
+                "category=-molduras",
+                "category=molduras-",
+                "category=molduras--pretas",
+                "category=molduras_pretas",
+                "category=molduras%2Fpretas",
+                "category=molduras+pretas",
+                "category=molduras&category=quadros",
+                "category=molduras&%63ategory=quadros",
+                "category=molduras&page=1&page=2",
+                "category=molduras&foo=bar",
+                "category=molduras&",
+                "&category=molduras",
+                "page=0",
+                "page=-1",
+                "page=abc",
+                "page=1.5",
+                "page=",
+                "page=2147483648",
+                "unknown=value",
+                "page=%ZZ",
+                "category=x%27%20OR%201%3D1--",
+                "category=%252Fmolduras"
+            })
     void rejectsInvalidQueriesBeforeDatabaseAccess(String query) throws Exception {
         if (query.equals("page=%ZZ")) query = "page=%25ZZ";
         var response = request("/api/products?" + query, "GET");
@@ -221,11 +252,12 @@ class ProductHandlerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {
-        "q=moldura&category=molduras&page=1",
-        "page=1&q=moldura&category=molduras",
-        "category=molduras&page=1&q=moldura"
-    })
+    @ValueSource(
+            strings = {
+                "q=moldura&category=molduras&page=1",
+                "page=1&q=moldura&category=molduras",
+                "category=molduras&page=1&q=moldura"
+            })
     void combinesSearchCategoryAndPage(String query) throws Exception {
         var response = request("/api/products?" + query, "GET");
         assertEquals(200, response.statusCode());
@@ -291,6 +323,7 @@ class ProductHandlerTest {
         assertEquals(400, response.statusCode());
         assertEquals(0, repository.detailCalls);
     }
+
     @Test
     void defaultsToIdOrdering() throws Exception {
         assertEquals(200, request("/api/products", "GET").statusCode());
@@ -312,11 +345,12 @@ class ProductHandlerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {
-        "sort=price_desc&q=moldura&category=molduras&page=2",
-        "page=2&category=molduras&q=moldura&sort=price_desc",
-        "q=moldura&sort=price_desc&page=2&category=molduras"
-    })
+    @ValueSource(
+            strings = {
+                "sort=price_desc&q=moldura&category=molduras&page=2",
+                "page=2&category=molduras&q=moldura&sort=price_desc",
+                "q=moldura&sort=price_desc&page=2&category=molduras"
+            })
     void combinesSortingWithEveryFilter(String query) throws Exception {
         var response = request("/api/products?" + query, "GET");
         assertEquals(200, response.statusCode());
@@ -333,11 +367,18 @@ class ProductHandlerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {
-        "sort=", "sort", "sort=%20", "sort=PRICE_ASC", "sort=random",
-        "sort=price_asc&sort=price_desc", "sort=id&%73ort=price_asc",
-        "sort=price_asc%3BDROP%20TABLE%20products", "sort=price_desc&unknown=x"
-    })
+    @ValueSource(
+            strings = {
+                "sort=",
+                "sort",
+                "sort=%20",
+                "sort=PRICE_ASC",
+                "sort=random",
+                "sort=price_asc&sort=price_desc",
+                "sort=id&%73ort=price_asc",
+                "sort=price_asc%3BDROP%20TABLE%20products",
+                "sort=price_desc&unknown=x"
+            })
     void rejectsInvalidSortBeforeDatabaseAccess(String query) throws Exception {
         var response = request("/api/products?" + query, "GET");
         assertEquals(400, response.statusCode());
@@ -350,6 +391,7 @@ class ProductHandlerTest {
         assertEquals(400, request("/api/products/1?sort=price_asc", "GET").statusCode());
         assertEquals(0, repository.detailCalls);
     }
+
     @Test
     void acceptsInclusivePriceBoundaries() throws Exception {
         var response = request("/api/products?minPrice=69.90&maxPrice=69.90", "GET");
@@ -380,10 +422,11 @@ class ProductHandlerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {
-        "minPrice=50&maxPrice=100&category=molduras&q=moldura&sort=price_desc&page=1",
-        "page=1&sort=price_desc&q=moldura&maxPrice=100&category=molduras&minPrice=50"
-    })
+    @ValueSource(
+            strings = {
+                "minPrice=50&maxPrice=100&category=molduras&q=moldura&sort=price_desc&page=1",
+                "page=1&sort=price_desc&q=moldura&maxPrice=100&category=molduras&minPrice=50"
+            })
     void combinesEveryFilterWithPriceRange(String query) throws Exception {
         var response = request("/api/products?" + query, "GET");
         assertEquals(200, response.statusCode());
@@ -422,14 +465,28 @@ class ProductHandlerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {
-        "minPrice=", "maxPrice=", "minPrice", "minPrice=-1", "maxPrice=-0.01",
-        "minPrice=50,00", "minPrice=1.001", "maxPrice=1e2", "maxPrice=NaN",
-        "minPrice=.50", "maxPrice=50.", "minPrice=%2B50", "minPrice=%2050",
-        "maxPrice=10000000000", "minPrice=100&maxPrice=50",
-        "minPrice=50&minPrice=60", "maxPrice=50&%6DaxPrice=60",
-        "minPrice=0%20OR%201%3D1", "maxPrice=Infinity"
-    })
+    @ValueSource(
+            strings = {
+                "minPrice=",
+                "maxPrice=",
+                "minPrice",
+                "minPrice=-1",
+                "maxPrice=-0.01",
+                "minPrice=50,00",
+                "minPrice=1.001",
+                "maxPrice=1e2",
+                "maxPrice=NaN",
+                "minPrice=.50",
+                "maxPrice=50.",
+                "minPrice=%2B50",
+                "minPrice=%2050",
+                "maxPrice=10000000000",
+                "minPrice=100&maxPrice=50",
+                "minPrice=50&minPrice=60",
+                "maxPrice=50&%6DaxPrice=60",
+                "minPrice=0%20OR%201%3D1",
+                "maxPrice=Infinity"
+            })
     void rejectsInvalidPriceRangeBeforeDatabaseAccess(String query) throws Exception {
         var response = request("/api/products?" + query, "GET");
         assertEquals(400, response.statusCode());
@@ -442,6 +499,7 @@ class ProductHandlerTest {
         assertEquals(400, request("/api/products/1?minPrice=1", "GET").statusCode());
         assertEquals(0, repository.detailCalls);
     }
+
     @Test
     void forwardsDimensionsAndFinishTogether() throws Exception {
         var response = request("/api/products?widthCm=20&heightCm=30.0&finish=Preto+fosco", "GET");
@@ -453,7 +511,9 @@ class ProductHandlerTest {
 
     @Test
     void combinesVariantFiltersWithAllExistingFilters() throws Exception {
-        var response = request("/api/products?category=molduras&q=essencial&widthCm=20&heightCm=30&finish=Preto+fosco&minPrice=10&maxPrice=100&sort=price_desc&page=2", "GET");
+        var response = request(
+                "/api/products?category=molduras&q=essencial&widthCm=20&heightCm=30&finish=Preto+fosco&minPrice=10&maxPrice=100&sort=price_desc&page=2",
+                "GET");
         assertEquals(200, response.statusCode());
         assertEquals("molduras", repository.lastCategory);
         assertEquals("essencial", repository.lastSearch);
@@ -485,20 +545,38 @@ class ProductHandlerTest {
 
     @Test
     void validatesFinishLength() throws Exception {
-        assertEquals(200, request("/api/products?finish=" + "a".repeat(120), "GET").statusCode());
+        assertEquals(
+                200, request("/api/products?finish=" + "a".repeat(120), "GET").statusCode());
         int callsBefore = repository.calls;
-        assertEquals(400, request("/api/products?finish=" + "a".repeat(121), "GET").statusCode());
+        assertEquals(
+                400, request("/api/products?finish=" + "a".repeat(121), "GET").statusCode());
         assertEquals(callsBefore, repository.calls);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {
-        "widthCm=", "heightCm=", "finish=", "widthCm", "heightCm=0", "widthCm=0.00",
-        "widthCm=-1", "heightCm=20,5", "widthCm=1.001", "heightCm=1000000",
-        "widthCm=1e2", "heightCm=NaN", "widthCm=.5", "heightCm=20.", "widthCm=%2020",
-        "finish=%20", "widthCm=20&widthCm=30", "heightCm=20&%68eightCm=30",
-        "finish=preto&finish=branco", "widthCm=20&unexpected=1"
-    })
+    @ValueSource(
+            strings = {
+                "widthCm=",
+                "heightCm=",
+                "finish=",
+                "widthCm",
+                "heightCm=0",
+                "widthCm=0.00",
+                "widthCm=-1",
+                "heightCm=20,5",
+                "widthCm=1.001",
+                "heightCm=1000000",
+                "widthCm=1e2",
+                "heightCm=NaN",
+                "widthCm=.5",
+                "heightCm=20.",
+                "widthCm=%2020",
+                "finish=%20",
+                "widthCm=20&widthCm=30",
+                "heightCm=20&%68eightCm=30",
+                "finish=preto&finish=branco",
+                "widthCm=20&unexpected=1"
+            })
     void rejectsInvalidVariantFiltersBeforeDatabaseAccess(String query) throws Exception {
         var response = request("/api/products?" + query, "GET");
         assertEquals(400, response.statusCode());
@@ -511,11 +589,14 @@ class ProductHandlerTest {
         assertEquals(400, request("/api/products/1?finish=preto", "GET").statusCode());
         assertEquals(0, repository.detailCalls);
     }
+
     private HttpResponse<String> request(String path, String method) throws Exception {
-        return client.send(HttpRequest.newBuilder(URI.create(baseUrl + path))
-                .timeout(Duration.ofSeconds(5))
-                .method(method, HttpRequest.BodyPublishers.noBody()).build(),
-            HttpResponse.BodyHandlers.ofString());
+        return client.send(
+                HttpRequest.newBuilder(URI.create(baseUrl + path))
+                        .timeout(Duration.ofSeconds(5))
+                        .method(method, HttpRequest.BodyPublishers.noBody())
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
     }
 
     private JsonObject json(HttpResponse<String> response) {
@@ -536,11 +617,22 @@ class ProductHandlerTest {
         String lastFinish;
         boolean fail;
         final List<ProductSummary> catalog = List.of(
-            new ProductSummary(1, "Moldura \"Clássica\"", "moldura-classica",
-                new Category(1, "Molduras", "molduras"), new BigDecimal("69.90"), true, true),
-            new ProductSummary(2, "Espelho", "espelho",
-                new Category(3, "Espelhos", "espelhos"), new BigDecimal("249.90"), false, false)
-        );
+                new ProductSummary(
+                        1,
+                        "Moldura \"Clássica\"",
+                        "moldura-classica",
+                        new Category(1, "Molduras", "molduras"),
+                        new BigDecimal("69.90"),
+                        true,
+                        true),
+                new ProductSummary(
+                        2,
+                        "Espelho",
+                        "espelho",
+                        new Category(3, "Espelhos", "espelhos"),
+                        new BigDecimal("249.90"),
+                        false,
+                        false));
 
         @Override
         public ProductPage findActivePage(ProductFilter filter) throws SQLException {
@@ -559,13 +651,18 @@ class ProductHandlerTest {
             lastSearch = searchTerm;
             lastSort = sort;
             if (fail) throw new SQLException("DB_DETAIL_SENTINEL");
-            var items = page == 1 ? catalog.stream()
-                .filter(p -> categorySlug == null || p.category().slug().equals(categorySlug))
-                .filter(p -> searchTerm == null || p.name().toLowerCase(Locale.ROOT)
-                    .contains(searchTerm.toLowerCase(Locale.ROOT)))
-                .filter(p -> filter.minPrice() == null || p.startingPrice().compareTo(filter.minPrice()) >= 0)
-                .filter(p -> filter.maxPrice() == null || p.startingPrice().compareTo(filter.maxPrice()) <= 0)
-                .toList() : List.<ProductSummary>of();
+            var items = page == 1
+                    ? catalog.stream()
+                            .filter(p ->
+                                    categorySlug == null || p.category().slug().equals(categorySlug))
+                            .filter(p -> searchTerm == null
+                                    || p.name().toLowerCase(Locale.ROOT).contains(searchTerm.toLowerCase(Locale.ROOT)))
+                            .filter(p -> filter.minPrice() == null
+                                    || p.startingPrice().compareTo(filter.minPrice()) >= 0)
+                            .filter(p -> filter.maxPrice() == null
+                                    || p.startingPrice().compareTo(filter.maxPrice()) <= 0)
+                            .toList()
+                    : List.<ProductSummary>of();
             return new ProductPage(items, page, PAGE_SIZE, false);
         }
 
@@ -573,8 +670,16 @@ class ProductHandlerTest {
         public Optional<ProductDetail> findActiveById(long id) {
             detailCalls++;
             if (id != 1) return Optional.empty();
-            return Optional.of(new ProductDetail(1, "Moldura \"Clássica\"", "moldura-classica",
-                "Descrição", "Madeira", catalog.getFirst().category(), true, List.of(), List.of()));
+            return Optional.of(new ProductDetail(
+                    1,
+                    "Moldura \"Clássica\"",
+                    "moldura-classica",
+                    "Descrição",
+                    "Madeira",
+                    catalog.getFirst().category(),
+                    true,
+                    List.of(),
+                    List.of()));
         }
     }
 }

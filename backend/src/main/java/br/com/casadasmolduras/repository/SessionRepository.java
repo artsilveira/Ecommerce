@@ -3,7 +3,6 @@ package br.com.casadasmolduras.repository;
 import br.com.casadasmolduras.config.DatabaseConnection;
 import br.com.casadasmolduras.exception.AuthenticationException;
 import br.com.casadasmolduras.model.RegisteredUser;
-
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -31,8 +30,11 @@ public class SessionRepository {
                 }
                 connection.commit();
             } catch (SQLException | RuntimeException exception) {
-                try { connection.rollback(); }
-                catch (SQLException rollbackException) { exception.addSuppressed(rollbackException); }
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackException) {
+                    exception.addSuppressed(rollbackException);
+                }
                 throw exception;
             }
         }
@@ -48,15 +50,16 @@ public class SessionRepository {
               AND s.expires_at > CURRENT_TIMESTAMP
               AND u.is_active = true
             """;
-        try (
-            Connection connection = DatabaseConnection.open();
-            PreparedStatement statement = connection.prepareStatement(sql)
-        ) {
+        try (Connection connection = DatabaseConnection.open();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, tokenHash);
             try (ResultSet result = statement.executeQuery()) {
                 if (!result.next()) return Optional.empty();
-                return Optional.of(new RegisteredUser(result.getLong("id"), result.getString("name"),
-                    result.getString("email"), result.getString("role")));
+                return Optional.of(new RegisteredUser(
+                        result.getLong("id"),
+                        result.getString("name"),
+                        result.getString("email"),
+                        result.getString("role")));
             }
         }
     }

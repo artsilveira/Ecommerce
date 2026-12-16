@@ -16,7 +16,6 @@ import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
-
 import java.io.IOException;
 import java.io.StringReader;
 import java.nio.ByteBuffer;
@@ -73,7 +72,8 @@ public class AuthHandler implements HttpHandler {
                     var user = service.currentUser(token);
                     JsonResponse.send(exchange, 200, Map.of("user", user, "csrfToken", SessionTokens.csrfToken(token)));
                 } else {
-                    service.logout(readToken(exchange), exchange.getRequestHeaders().getFirst("X-CSRF-Token"));
+                    service.logout(
+                            readToken(exchange), exchange.getRequestHeaders().getFirst("X-CSRF-Token"));
                     exchange.getResponseHeaders().add("Set-Cookie", cookie("", 0));
                     exchange.sendResponseHeaders(204, -1);
                 }
@@ -91,7 +91,10 @@ public class AuthHandler implements HttpHandler {
                 LOGGER.log(Level.SEVERE, "Falha na autenticação. SQLState: {0}", exception.getSQLState());
                 error(exchange, 500, "INTERNAL_SERVER_ERROR", "Não foi possível concluir a autenticação.");
             } catch (RuntimeException exception) {
-                LOGGER.log(Level.SEVERE, "Falha interna na autenticação. Tipo: {0}", exception.getClass().getSimpleName());
+                LOGGER.log(
+                        Level.SEVERE,
+                        "Falha interna na autenticação. Tipo: {0}",
+                        exception.getClass().getSimpleName());
                 error(exchange, 500, "INTERNAL_SERVER_ERROR", "Não foi possível concluir a autenticação.");
             }
         }
@@ -125,13 +128,19 @@ public class AuthHandler implements HttpHandler {
             throw exception;
         }
         throttle.loginSucceeded(request.email());
-        exchange.getResponseHeaders().add("Set-Cookie", cookie(result.token(), AuthenticationService.SESSION_DURATION.toSeconds()));
-        JsonResponse.send(exchange, 200, Map.of("user", result.user(), "csrfToken", SessionTokens.csrfToken(result.token())));
+        exchange.getResponseHeaders()
+                .add("Set-Cookie", cookie(result.token(), AuthenticationService.SESSION_DURATION.toSeconds()));
+        JsonResponse.send(
+                exchange, 200, Map.of("user", result.user(), "csrfToken", SessionTokens.csrfToken(result.token())));
     }
 
     private static LoginRequest parseLogin(byte[] bytes) throws IOException {
-        String json = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
-            .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
+        String json = StandardCharsets.UTF_8
+                .newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(bytes))
+                .toString();
         Map<String, String> fields = new HashMap<>();
         try (JsonReader reader = new JsonReader(new StringReader(json))) {
             reader.setStrictness(Strictness.STRICT);
@@ -139,7 +148,8 @@ public class AuthHandler implements HttpHandler {
             while (reader.hasNext()) {
                 String name = reader.nextName();
                 if ((!name.equals("email") && !name.equals("password"))
-                        || fields.containsKey(name) || reader.peek() != JsonToken.STRING) {
+                        || fields.containsKey(name)
+                        || reader.peek() != JsonToken.STRING) {
                     throw new IllegalArgumentException("Objeto inválido.");
                 }
                 fields.put(name, reader.nextString());
@@ -154,7 +164,7 @@ public class AuthHandler implements HttpHandler {
 
     private String cookie(String value, long maxAge) {
         return COOKIE_NAME + "=" + value + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=" + maxAge
-            + (settings.secureCookie() ? "; Secure" : "");
+                + (settings.secureCookie() ? "; Secure" : "");
     }
 
     private void validateOrigin(HttpExchange exchange) {

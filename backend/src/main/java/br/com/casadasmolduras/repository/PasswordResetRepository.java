@@ -1,7 +1,6 @@
 package br.com.casadasmolduras.repository;
 
 import br.com.casadasmolduras.config.DatabaseConnection;
-
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -9,7 +8,9 @@ import java.sql.SQLException;
 import java.time.Duration;
 
 public class PasswordResetRepository {
-    protected Connection open() throws SQLException { return DatabaseConnection.open(); }
+    protected Connection open() throws SQLException {
+        return DatabaseConnection.open();
+    }
 
     public boolean create(long userId, String tokenHash, Duration validity, int hourlyLimit) throws SQLException {
         try (Connection connection = open()) {
@@ -40,7 +41,9 @@ public class PasswordResetRepository {
         }
     }
 
-    private static boolean create(Connection connection, long userId, String tokenHash, Duration validity, int hourlyLimit) throws SQLException {
+    private static boolean create(
+            Connection connection, long userId, String tokenHash, Duration validity, int hourlyLimit)
+            throws SQLException {
         if (!lockActiveUser(connection, userId)) return false;
         try (PreparedStatement statement = connection.prepareStatement("""
             SELECT count(*) FROM public.password_reset_tokens
@@ -65,7 +68,8 @@ public class PasswordResetRepository {
         return true;
     }
 
-    private static boolean resetPassword(Connection connection, String tokenHash, String passwordHash) throws SQLException {
+    private static boolean resetPassword(Connection connection, String tokenHash, String passwordHash)
+            throws SQLException {
         long tokenId;
         long userId;
         try (PreparedStatement statement = connection.prepareStatement("""
@@ -81,12 +85,14 @@ public class PasswordResetRepository {
             }
         }
         if (!lockActiveUser(connection, userId)) return false;
-        try (PreparedStatement statement = connection.prepareStatement("UPDATE public.users SET password_hash = ? WHERE id = ?")) {
+        try (PreparedStatement statement =
+                connection.prepareStatement("UPDATE public.users SET password_hash = ? WHERE id = ?")) {
             statement.setString(1, passwordHash);
             statement.setLong(2, userId);
             statement.executeUpdate();
         }
-        try (PreparedStatement statement = connection.prepareStatement("UPDATE public.password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE id = ?")) {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "UPDATE public.password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE id = ?")) {
             statement.setLong(1, tokenId);
             statement.executeUpdate();
         }
@@ -102,7 +108,8 @@ public class PasswordResetRepository {
     }
 
     private static boolean lockActiveUser(Connection connection, long userId) throws SQLException {
-        try (PreparedStatement statement = connection.prepareStatement("SELECT is_active FROM public.users WHERE id = ? FOR UPDATE")) {
+        try (PreparedStatement statement =
+                connection.prepareStatement("SELECT is_active FROM public.users WHERE id = ? FOR UPDATE")) {
             statement.setLong(1, userId);
             try (ResultSet result = statement.executeQuery()) {
                 return result.next() && result.getBoolean("is_active");
@@ -121,7 +128,10 @@ public class PasswordResetRepository {
     }
 
     private static void rollback(Connection connection, Exception exception) {
-        try { connection.rollback(); }
-        catch (SQLException rollbackException) { exception.addSuppressed(rollbackException); }
+        try {
+            connection.rollback();
+        } catch (SQLException rollbackException) {
+            exception.addSuppressed(rollbackException);
+        }
     }
 }

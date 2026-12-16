@@ -13,7 +13,6 @@ import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
-
 import java.io.IOException;
 import java.io.StringReader;
 import java.nio.ByteBuffer;
@@ -65,7 +64,11 @@ public class RegisterHandler implements HttpHandler {
             }
             String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
             if (contentType == null || !contentType.split(";", 2)[0].strip().equalsIgnoreCase("application/json")) {
-                error(exchange, 415, "UNSUPPORTED_MEDIA_TYPE", "Envie um objeto JSON com Content-Type application/json.");
+                error(
+                        exchange,
+                        415,
+                        "UNSUPPORTED_MEDIA_TYPE",
+                        "Envie um objeto JSON com Content-Type application/json.");
                 return;
             }
             byte[] body = exchange.getRequestBody().readNBytes(MAX_BODY_BYTES + 1);
@@ -78,7 +81,11 @@ public class RegisterHandler implements HttpHandler {
             try {
                 request = parseRequest(body);
             } catch (IOException | IllegalArgumentException | IllegalStateException exception) {
-                error(exchange, 400, "INVALID_REGISTRATION", "Informe somente nome de até 150 caracteres, email válido e senha de 15 a 128 caracteres em um objeto JSON.");
+                error(
+                        exchange,
+                        400,
+                        "INVALID_REGISTRATION",
+                        "Informe somente nome de até 150 caracteres, email válido e senha de 15 a 128 caracteres em um objeto JSON.");
                 return;
             }
 
@@ -97,7 +104,10 @@ public class RegisterHandler implements HttpHandler {
                 error(exchange, 500, "INTERNAL_SERVER_ERROR", "Não foi possível concluir o cadastro.");
                 return;
             } catch (RuntimeException exception) {
-                LOGGER.log(Level.SEVERE, "Falha interna no cadastro de cliente. Tipo: {0}", exception.getClass().getSimpleName());
+                LOGGER.log(
+                        Level.SEVERE,
+                        "Falha interna no cadastro de cliente. Tipo: {0}",
+                        exception.getClass().getSimpleName());
                 error(exchange, 500, "INTERNAL_SERVER_ERROR", "Não foi possível concluir o cadastro.");
                 return;
             }
@@ -106,10 +116,12 @@ public class RegisterHandler implements HttpHandler {
     }
 
     private static RegisterRequest parseRequest(byte[] body) throws IOException {
-        String json = StandardCharsets.UTF_8.newDecoder()
-            .onMalformedInput(CodingErrorAction.REPORT)
-            .onUnmappableCharacter(CodingErrorAction.REPORT)
-            .decode(ByteBuffer.wrap(body)).toString();
+        String json = StandardCharsets.UTF_8
+                .newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(body))
+                .toString();
         Map<String, String> fields = new HashMap<>();
         try (JsonReader reader = new JsonReader(new StringReader(json))) {
             reader.setStrictness(Strictness.STRICT);

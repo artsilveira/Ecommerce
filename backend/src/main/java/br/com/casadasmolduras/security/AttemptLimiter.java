@@ -7,7 +7,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public final class AttemptLimiter {
     private static final int MAX_KEYS = 100_000;
-    private record Window(Instant start, int count) { }
+
+    private record Window(Instant start, int count) {}
 
     private final int limit;
     private final Duration window;
@@ -26,7 +27,7 @@ public final class AttemptLimiter {
     public Duration acquire(String key) {
         Instant now = clock.instant();
         purgeIfFull(now);
-        Duration[] wait = { Duration.ZERO };
+        Duration[] wait = {Duration.ZERO};
         windows.compute(key, (ignored, current) -> {
             if (current == null || expired(current, now)) return new Window(now, 1);
             if (current.count() >= limit) {
@@ -48,8 +49,10 @@ public final class AttemptLimiter {
     public void record(String key) {
         Instant now = clock.instant();
         purgeIfFull(now);
-        windows.merge(key, new Window(now, 1),
-            (current, fresh) -> expired(current, now) ? fresh : new Window(current.start(), current.count() + 1));
+        windows.merge(
+                key,
+                new Window(now, 1),
+                (current, fresh) -> expired(current, now) ? fresh : new Window(current.start(), current.count() + 1));
     }
 
     public void clear(String key) {

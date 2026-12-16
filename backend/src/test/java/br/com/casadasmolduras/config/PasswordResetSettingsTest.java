@@ -1,11 +1,10 @@
 package br.com.casadasmolduras.config;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.time.Duration;
 import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
 
 class PasswordResetSettingsTest {
     @Test
@@ -18,12 +17,15 @@ class PasswordResetSettingsTest {
 
     @Test
     void environmentOverridesLink() {
-        var settings = PasswordResetSettings.fromEnvironment(Map.of("PASSWORD_RESET_URL", "https://loja.example/#reset-password/")::get);
+        var settings = PasswordResetSettings.fromEnvironment(
+                Map.of("PASSWORD_RESET_URL", "https://loja.example/#reset-password/")::get);
         assertEquals("https://loja.example/#reset-password/x", settings.link("x"));
     }
 
     @Test
     void rejectsUnsafeLink() {
-        assertThrows(IllegalArgumentException.class, () -> PasswordResetSettings.fromEnvironment(Map.of("PASSWORD_RESET_URL", "javascript:alert(1)")::get));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> PasswordResetSettings.fromEnvironment(Map.of("PASSWORD_RESET_URL", "javascript:alert(1)")::get));
     }
 }

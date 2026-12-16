@@ -11,7 +11,6 @@ import br.com.casadasmolduras.repository.PasswordResetRepository;
 import br.com.casadasmolduras.repository.UserRepository;
 import br.com.casadasmolduras.security.PasswordHasher;
 import br.com.casadasmolduras.security.SessionTokens;
-
 import java.io.IOException;
 import java.sql.SQLException;
 import java.util.concurrent.Executor;
@@ -20,7 +19,8 @@ import java.util.logging.Logger;
 
 public class PasswordResetService {
     private static final Logger LOGGER = Logger.getLogger(PasswordResetService.class.getName());
-    public static final String INVALID_TOKEN_MESSAGE = "Link de redefinição inválido, já utilizado ou expirado. Solicite um novo link.";
+    public static final String INVALID_TOKEN_MESSAGE =
+            "Link de redefinição inválido, já utilizado ou expirado. Solicite um novo link.";
     private final UserRepository users;
     private final PasswordResetRepository tokens;
     private final PasswordHasher hasher;
@@ -28,8 +28,13 @@ public class PasswordResetService {
     private final PasswordResetSettings settings;
     private final Executor executor;
 
-    public PasswordResetService(UserRepository users, PasswordResetRepository tokens, PasswordHasher hasher,
-                                Mailer mailer, PasswordResetSettings settings, Executor executor) {
+    public PasswordResetService(
+            UserRepository users,
+            PasswordResetRepository tokens,
+            PasswordHasher hasher,
+            Mailer mailer,
+            PasswordResetSettings settings,
+            Executor executor) {
         this.users = users;
         this.tokens = tokens;
         this.hasher = hasher;
@@ -43,9 +48,15 @@ public class PasswordResetService {
             try {
                 deliver(email);
             } catch (SQLException exception) {
-                LOGGER.log(Level.SEVERE, "Falha ao registrar pedido de redefinição de senha. SQLState: {0}", exception.getSQLState());
+                LOGGER.log(
+                        Level.SEVERE,
+                        "Falha ao registrar pedido de redefinição de senha. SQLState: {0}",
+                        exception.getSQLState());
             } catch (IOException | RuntimeException exception) {
-                LOGGER.log(Level.SEVERE, "Falha ao enviar email de redefinição de senha. Tipo: {0}", exception.getClass().getSimpleName());
+                LOGGER.log(
+                        Level.SEVERE,
+                        "Falha ao enviar email de redefinição de senha. Tipo: {0}",
+                        exception.getClass().getSimpleName());
             }
         });
     }
@@ -53,7 +64,8 @@ public class PasswordResetService {
     public void confirm(PasswordResetConfirmation confirmation) throws SQLException {
         if (!SessionTokens.isValid(confirmation.token())) throw invalidToken();
         if (!RegisterRequest.validPassword(confirmation.password())) {
-            throw new PasswordResetException("INVALID_PASSWORD", "A nova senha deve conter de 15 a 128 caracteres válidos.");
+            throw new PasswordResetException(
+                    "INVALID_PASSWORD", "A nova senha deve conter de 15 a 128 caracteres válidos.");
         }
         String hash = hasher.hash(confirmation.password());
         if (!tokens.resetPassword(SessionTokens.hash(confirmation.token()), hash)) throw invalidToken();
@@ -65,17 +77,19 @@ public class PasswordResetService {
         RegisteredUser user = credentials.get().user();
         String token = SessionTokens.create();
         if (!tokens.create(user.id(), SessionTokens.hash(token), settings.validity(), settings.hourlyLimit())) return;
-        mailer.send(new EmailMessage(user.email(), "Redefinição de senha — Casa das Molduras", body(user.name(), settings.link(token))));
+        mailer.send(new EmailMessage(
+                user.email(), "Redefinição de senha — Casa das Molduras", body(user.name(), settings.link(token))));
     }
 
     private String body(String name, String link) {
         return "Olá, " + name + ".\n\n"
-            + "Recebemos um pedido para redefinir a senha da sua conta na Casa das Molduras.\n\n"
-            + "Para criar uma nova senha, acesse o link abaixo em até " + settings.validity().toMinutes() + " minutos:\n"
-            + link + "\n\n"
-            + "O link pode ser usado uma única vez. Ao redefinir a senha, as sessões abertas da sua conta são encerradas.\n\n"
-            + "Se você não fez este pedido, ignore este email. Sua senha continua a mesma.\n\n"
-            + "Casa das Molduras\n";
+                + "Recebemos um pedido para redefinir a senha da sua conta na Casa das Molduras.\n\n"
+                + "Para criar uma nova senha, acesse o link abaixo em até "
+                + settings.validity().toMinutes() + " minutos:\n"
+                + link + "\n\n"
+                + "O link pode ser usado uma única vez. Ao redefinir a senha, as sessões abertas da sua conta são encerradas.\n\n"
+                + "Se você não fez este pedido, ignore este email. Sua senha continua a mesma.\n\n"
+                + "Casa das Molduras\n";
     }
 
     private static PasswordResetException invalidToken() {

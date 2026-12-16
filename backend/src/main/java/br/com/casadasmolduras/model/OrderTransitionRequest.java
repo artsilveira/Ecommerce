@@ -7,6 +7,9 @@ public record OrderTransitionRequest(String expectedStatus, String newStatus, St
                 || expectedStatus.equals(newStatus)) throw new IllegalArgumentException("Estados inválidos.");
         if (reason == null) throw new IllegalArgumentException("Motivo obrigatório.");
         reason = reason.strip();
-        if (reason.isEmpty() || reason.length() > 500 || reason.codePoints().anyMatch(c -> Character.isISOControl(c) || (c >= 0xD800 && c <= 0xDFFF))) throw new IllegalArgumentException("Informe motivo de 1 a 500 caracteres válidos.");
+        if (reason.isEmpty()
+                || reason.length() > 500
+                || reason.codePoints().anyMatch(c -> Character.isISOControl(c) || (c >= 0xD800 && c <= 0xDFFF)))
+            throw new IllegalArgumentException("Informe motivo de 1 a 500 caracteres válidos.");
     }
 }

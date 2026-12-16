@@ -28,13 +28,14 @@ public class OutboxMailer implements Mailer {
         Files.createDirectories(directory);
         ZonedDateTime now = ZonedDateTime.now(clock);
         String content = "From: " + from + "\r\n"
-            + "To: " + message.to() + "\r\n"
-            + "Subject: =?UTF-8?B?" + Base64.getEncoder().encodeToString(message.subject().getBytes(StandardCharsets.UTF_8)) + "?=\r\n"
-            + "Date: " + DateTimeFormatter.RFC_1123_DATE_TIME.format(now) + "\r\n"
-            + "MIME-Version: 1.0\r\n"
-            + "Content-Type: text/plain; charset=UTF-8\r\n"
-            + "Content-Transfer-Encoding: 8bit\r\n\r\n"
-            + message.body().replace("\r\n", "\n").replace("\n", "\r\n") + "\r\n";
+                + "To: " + message.to() + "\r\n"
+                + "Subject: =?UTF-8?B?"
+                + Base64.getEncoder().encodeToString(message.subject().getBytes(StandardCharsets.UTF_8)) + "?=\r\n"
+                + "Date: " + DateTimeFormatter.RFC_1123_DATE_TIME.format(now) + "\r\n"
+                + "MIME-Version: 1.0\r\n"
+                + "Content-Type: text/plain; charset=UTF-8\r\n"
+                + "Content-Transfer-Encoding: 8bit\r\n\r\n"
+                + message.body().replace("\r\n", "\n").replace("\n", "\r\n") + "\r\n";
         Path file = directory.resolve(FILE_TIME.format(now) + "-" + UUID.randomUUID() + ".eml");
         Files.writeString(file, content, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
     }
