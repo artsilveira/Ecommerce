@@ -39,7 +39,7 @@ Abrir backend/pom.xml como projeto Maven e sincronizar as dependências. Configu
 | DB_USER | Papel de aplicação ecommerce_app |
 | DB_PASSWORD | Senha definida localmente para o papel de aplicação |
 
-Executar br.com.casadasmolduras.Application para iniciar o servidor em http://127.0.0.1:8080. GET /health retorna OK com o banco acessível e 503 DATABASE_UNAVAILABLE caso contrário. GET /api/categories consulta o PostgreSQL e exige as variáveis de conexão na execução de Application.
+Executar br.com.casadasmolduras.Application para iniciar o servidor em http://127.0.0.1:8080. APP_HOST e APP_PORT mudam o endereço e a porta; ao trocar a porta, APP_ORIGIN precisa acompanhar. GET /health retorna OK com o banco acessível e 503 DATABASE_UNAVAILABLE caso contrário. GET /api/categories consulta o PostgreSQL e exige as variáveis de conexão na execução de Application.
 
 Credenciais são externas ao código. Configurações locais de execução da IDE não integram o repositório. Estrutura e dados do PostgreSQL não são criados automaticamente pela aplicação; o commit do código não constitui backup do banco.
 

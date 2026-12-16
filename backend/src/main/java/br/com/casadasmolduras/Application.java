@@ -6,6 +6,7 @@ import br.com.casadasmolduras.config.DatabaseConnection;
 import br.com.casadasmolduras.config.MailSettings;
 import br.com.casadasmolduras.config.PasswordResetSettings;
 import br.com.casadasmolduras.config.ProposalSettings;
+import br.com.casadasmolduras.config.ServerSettings;
 import br.com.casadasmolduras.config.StoreSettings;
 import br.com.casadasmolduras.handler.AdminOrderHandler;
 import br.com.casadasmolduras.handler.AuthHandler;
@@ -51,19 +52,32 @@ import br.com.casadasmolduras.security.PasswordHasher;
 import br.com.casadasmolduras.service.AuthenticationService;
 import br.com.casadasmolduras.service.PasswordResetService;
 import br.com.casadasmolduras.service.RegistrationService;
+import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
+import java.util.regex.Pattern;
 
 public class Application {
 
+    private static final Logger LOGGER = Logger.getLogger(Application.class.getName());
+    private static final Pattern ORDER_PAYMENTS = Pattern.compile("/api/orders/[^/]+/payments(?:/.*)?");
+    private static final Pattern QUOTE_PROPOSALS = Pattern.compile("/api/quotes/[^/]+/proposals(?:/.*)?");
+    private static final Pattern QUOTE_CUSTOM_ORDER =
+            Pattern.compile("/api/quotes/[^/]+/(?:approval|custom-order)(?:/.*)?");
+    private static final Pattern ADMIN_QUOTE_PROPOSALS = Pattern.compile("/api/admin/quotes/[^/]+/proposals(?:/.*)?");
+    private static final Pattern ADMIN_QUOTE_CUSTOM_ORDER =
+            Pattern.compile("/api/admin/quotes/[^/]+/custom-order(?:/.*)?");
+
     public static void main(String[] args) throws IOException {
-        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 8080), 0);
+        var serverSettings = ServerSettings.fromEnvironment();
+        HttpServer server = HttpServer.create(new InetSocketAddress(serverSettings.host(), serverSettings.port()), 0);
 
         server.createContext("/health", new HealthHandler(DatabaseConnection::isAvailable));
         server.createContext("/api/categories", new CategoryHandler(new CategoryRepository()));
@@ -79,131 +93,138 @@ public class Application {
         var authentication =
                 new AuthenticationService(new UserRepository(), new SessionRepository(), hasher, Clock.systemUTC());
         var authSettings = AuthSettings.fromEnvironment();
+        var guard = new SessionGuard(authentication, authSettings);
         AuthHandler authHandler = new AuthHandler(authentication, authSettings, throttle);
         server.createContext("/api/auth/login", authHandler);
         server.createContext("/api/auth/me", authHandler);
         server.createContext("/api/auth/logout", authHandler);
+        server.createContext(
+                "/api/auth/password-reset",
+                new PasswordResetHandler(passwordResetService(hasher), authSettings, throttle));
+
+        var checkoutSettings = CheckoutSettings.fromEnvironment();
+        var orders = new OrderRepository(checkoutSettings);
+        var orderHandler = new OrderHandler(orders, guard, checkoutSettings);
+        var paymentHandler = new PaymentHandler(new PaymentRepository(orders, new SimulatedPaymentGateway()), guard);
+        server.createContext("/api/checkout", orderHandler);
+        server.createContext("/api/orders", ordersRouter(orderHandler, paymentHandler));
+        server.createContext("/api/admin/orders", new AdminOrderHandler(new AdminOrderRepository(orders), guard));
+        server.createContext("/api/admin/inventory", new InventoryHandler(new InventoryRepository(), guard));
+        server.createContext("/api/admin/catalog", new CatalogAdminHandler(new CatalogAdminRepository(), guard));
+        server.createContext("/api/admin/counter-sales", new CounterSaleHandler(new CounterSaleRepository(), guard));
+
+        var quotes = new QuoteRepository();
+        var proposals = new ProposalRepository(ProposalSettings.fromEnvironment());
+        var customOrders = new CustomOrderRepository(checkoutSettings);
+        var customOrderPayments = new CustomOrderPaymentRepository(new SimulatedPaymentGateway());
+        var customerCustomOrders = new CustomOrderHandler(customOrders, customOrderPayments, guard, false);
+        var adminCustomOrders = new CustomOrderHandler(customOrders, customOrderPayments, guard, true);
+        server.createContext(
+                "/api/quotes",
+                customerQuotesRouter(
+                        new QuoteHandler(quotes, guard, false),
+                        new ProposalHandler(proposals, guard, false),
+                        customerCustomOrders));
+        server.createContext(
+                "/api/admin/quotes",
+                adminQuotesRouter(
+                        new QuoteHandler(quotes, guard, true),
+                        new ProposalHandler(proposals, guard, true),
+                        adminCustomOrders));
+        server.createContext("/api/custom-orders", customerCustomOrders);
+        server.createContext("/api/admin/custom-orders", adminCustomOrders);
+
+        var supportRequests = new SupportRequestRepository();
+        server.createContext("/api/support-requests", new SupportRequestHandler(supportRequests, guard, false));
+        server.createContext("/api/admin/support-requests", new SupportRequestHandler(supportRequests, guard, true));
+
+        var httpExecutor = Executors.newVirtualThreadPerTaskExecutor();
+        server.setExecutor(httpExecutor);
+        var maintenance = scheduleMaintenance(orders, proposals, new RetentionRepository());
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            maintenance.shutdownNow();
+            server.stop(1);
+            httpExecutor.shutdown();
+        }));
+        server.start();
+
+        System.out.println("Servidor iniciado em http://" + serverSettings.host() + ":" + serverSettings.port());
+    }
+
+    private static PasswordResetService passwordResetService(PasswordHasher hasher) {
         var mailSettings = MailSettings.fromEnvironment();
         Mailer mailer = mailSettings.transport() == MailSettings.Transport.SMTP
                 ? new SmtpMailer(mailSettings, Clock.systemDefaultZone())
                 : new OutboxMailer(mailSettings.outbox(), mailSettings.from(), Clock.systemDefaultZone());
-        var passwordReset = new PasswordResetService(
+        return new PasswordResetService(
                 new UserRepository(),
                 new PasswordResetRepository(),
                 hasher,
                 mailer,
                 PasswordResetSettings.fromEnvironment(),
                 Executors.newVirtualThreadPerTaskExecutor());
-        server.createContext(
-                "/api/auth/password-reset", new PasswordResetHandler(passwordReset, authSettings, throttle));
+    }
 
-        var checkoutSettings = CheckoutSettings.fromEnvironment();
-        var orders = new OrderRepository(checkoutSettings);
-        var orderHandler = new OrderHandler(orders, new SessionGuard(authentication, authSettings), checkoutSettings);
-        server.createContext("/api/checkout", orderHandler);
-        var paymentHandler = new PaymentHandler(
-                new PaymentRepository(orders, new SimulatedPaymentGateway()),
-                new SessionGuard(authentication, authSettings));
-        server.createContext("/api/orders", exchange -> {
-            if (exchange.getRequestURI().getPath().matches("/api/orders/[^/]+/payments(?:/.*)?"))
-                paymentHandler.handle(exchange);
-            else orderHandler.handle(exchange);
-        });
-        server.createContext(
-                "/api/admin/orders",
-                new AdminOrderHandler(
-                        new AdminOrderRepository(orders), new SessionGuard(authentication, authSettings)));
-        server.createContext(
-                "/api/admin/inventory",
-                new InventoryHandler(new InventoryRepository(), new SessionGuard(authentication, authSettings)));
-        server.createContext(
-                "/api/admin/catalog",
-                new CatalogAdminHandler(new CatalogAdminRepository(), new SessionGuard(authentication, authSettings)));
-        server.createContext(
-                "/api/admin/counter-sales",
-                new CounterSaleHandler(new CounterSaleRepository(), new SessionGuard(authentication, authSettings)));
-        var quotes = new QuoteRepository();
-        var proposals = new ProposalRepository(ProposalSettings.fromEnvironment());
-        var customerQuotes = new QuoteHandler(quotes, new SessionGuard(authentication, authSettings), false);
-        var adminQuotes = new QuoteHandler(quotes, new SessionGuard(authentication, authSettings), true);
-        var customerProposals = new ProposalHandler(proposals, new SessionGuard(authentication, authSettings), false);
-        var adminProposals = new ProposalHandler(proposals, new SessionGuard(authentication, authSettings), true);
-        var customOrders = new CustomOrderRepository(checkoutSettings);
-        var customOrderPayments = new CustomOrderPaymentRepository(new SimulatedPaymentGateway());
-        var customerCustomOrders = new CustomOrderHandler(
-                customOrders, customOrderPayments, new SessionGuard(authentication, authSettings), false);
-        var adminCustomOrders = new CustomOrderHandler(
-                customOrders, customOrderPayments, new SessionGuard(authentication, authSettings), true);
-        server.createContext("/api/quotes", exchange -> {
+    private static HttpHandler ordersRouter(HttpHandler orders, HttpHandler payments) {
+        return exchange -> {
             String path = exchange.getRequestURI().getPath();
-            if (path.matches("/api/quotes/[^/]+/proposals(?:/.*)?")) customerProposals.handle(exchange);
-            else if (path.matches("/api/quotes/[^/]+/(?:approval|custom-order)(?:/.*)?"))
-                customerCustomOrders.handle(exchange);
-            else customerQuotes.handle(exchange);
-        });
-        server.createContext("/api/admin/quotes", exchange -> {
+            if (ORDER_PAYMENTS.matcher(path).matches()) payments.handle(exchange);
+            else orders.handle(exchange);
+        };
+    }
+
+    private static HttpHandler customerQuotesRouter(
+            HttpHandler quotes, HttpHandler proposals, HttpHandler customOrders) {
+        return exchange -> {
             String path = exchange.getRequestURI().getPath();
-            if (path.matches("/api/admin/quotes/[^/]+/proposals(?:/.*)?")) adminProposals.handle(exchange);
-            else if (path.matches("/api/admin/quotes/[^/]+/custom-order(?:/.*)?")) adminCustomOrders.handle(exchange);
-            else adminQuotes.handle(exchange);
-        });
-        var supportRequests = new SupportRequestRepository();
-        server.createContext(
-                "/api/support-requests",
-                new SupportRequestHandler(supportRequests, new SessionGuard(authentication, authSettings), false));
-        server.createContext(
-                "/api/admin/support-requests",
-                new SupportRequestHandler(supportRequests, new SessionGuard(authentication, authSettings), true));
-        server.createContext("/api/custom-orders", customerCustomOrders);
-        server.createContext("/api/admin/custom-orders", adminCustomOrders);
-        var httpExecutor = Executors.newVirtualThreadPerTaskExecutor();
-        server.setExecutor(httpExecutor);
-        var expiration = Executors.newSingleThreadScheduledExecutor(task -> {
+            if (QUOTE_PROPOSALS.matcher(path).matches()) proposals.handle(exchange);
+            else if (QUOTE_CUSTOM_ORDER.matcher(path).matches()) customOrders.handle(exchange);
+            else quotes.handle(exchange);
+        };
+    }
+
+    private static HttpHandler adminQuotesRouter(HttpHandler quotes, HttpHandler proposals, HttpHandler customOrders) {
+        return exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            if (ADMIN_QUOTE_PROPOSALS.matcher(path).matches()) proposals.handle(exchange);
+            else if (ADMIN_QUOTE_CUSTOM_ORDER.matcher(path).matches()) customOrders.handle(exchange);
+            else quotes.handle(exchange);
+        };
+    }
+
+    private static ScheduledExecutorService scheduleMaintenance(
+            OrderRepository orders, ProposalRepository proposals, RetentionRepository retention) {
+        var maintenance = Executors.newSingleThreadScheduledExecutor(task -> {
             Thread thread = new Thread(task, "maintenance");
             thread.setDaemon(true);
             return thread;
         });
-        expiration.scheduleWithFixedDelay(
+        maintenance.scheduleWithFixedDelay(
                 () -> {
-                    try {
-                        orders.expirePending();
-                    } catch (Exception exception) {
-                        Logger.getLogger(Application.class.getName())
-                                .warning("Falha ao expirar reservas. Tipo: "
-                                        + exception.getClass().getSimpleName());
-                    }
-                    try {
-                        proposals.expire();
-                    } catch (Exception exception) {
-                        Logger.getLogger(Application.class.getName())
-                                .warning("Falha ao expirar propostas. Tipo: "
-                                        + exception.getClass().getSimpleName());
-                    }
+                    run("Falha ao expirar reservas.", orders::expirePending);
+                    run("Falha ao expirar propostas.", proposals::expire);
                 },
                 0,
                 30,
                 TimeUnit.SECONDS);
-        var retention = new RetentionRepository();
-        expiration.scheduleWithFixedDelay(
-                () -> {
-                    try {
-                        retention.purgeExpired(Duration.ofDays(30));
-                    } catch (Exception exception) {
-                        Logger.getLogger(Application.class.getName())
-                                .warning("Falha ao apagar sessões e links vencidos. Tipo: "
-                                        + exception.getClass().getSimpleName());
-                    }
-                },
+        maintenance.scheduleWithFixedDelay(
+                () -> run(
+                        "Falha ao apagar sessões e links vencidos.", () -> retention.purgeExpired(Duration.ofDays(30))),
                 1,
                 24 * 60,
                 TimeUnit.MINUTES);
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            expiration.shutdownNow();
-            server.stop(1);
-            httpExecutor.shutdown();
-        }));
-        server.start();
+        return maintenance;
+    }
 
-        System.out.println("Servidor iniciado em http://127.0.0.1:8080");
+    private interface Task {
+        void run() throws Exception;
+    }
+
+    private static void run(String failure, Task task) {
+        try {
+            task.run();
+        } catch (Exception exception) {
+            LOGGER.warning(failure + " Tipo: " + exception.getClass().getSimpleName());
+        }
     }
 }
