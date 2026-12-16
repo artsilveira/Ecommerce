@@ -135,3 +135,7 @@ Rotas #personalize, #quotes, #quote/{id}, #admin/quotes e #admin/quote/{id}. For
 ## Propostas comerciais
 
 Histórico integrado aos detalhes de orçamento. ADMIN informa especificações, componentes e prazo; cliente visualiza valores, validade e versões anteriores. Confirmação pendente mantém conteúdo e versão entre recargas. Testes em frontend/tests/proposals.spec.ts. Contrato e ativação em [PROPOSALS.md](PROPOSALS.md).
+
+## Página institucional e FAQ
+
+Rotas #about e #faq, públicas. Descrição, endereço, horário, contatos e perguntas vêm de GET /api/store; o rodapé usa os mesmos dados e mantém nome e frase padrão se a API falhar. Contato sem link configurado aparece só como texto. Testes em frontend/tests/store.spec.ts. Contrato e configuração em [STORE-INFO.md](STORE-INFO.md).
