@@ -6,6 +6,8 @@ import { OrderError, orderDate, orderRequest, postOptions, useOrderData } from '
 import type { DeliveryOptions } from './orders'
 import { pieceNames } from './quotes'
 import { RefundList } from './SupportPages'
+import { loadPaymentProvider, paymentMethodLabel } from './payments'
+import type { PaymentProvider } from './payments'
 import type { Proposal } from './proposals'
 import {
   clearOperationKey,
@@ -391,8 +393,83 @@ function InstallmentPayment({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const submitting = useRef(false)
+  const [provider, setProvider] = useState<PaymentProvider | null>(null)
+  const [providerFailed, setProviderFailed] = useState(false)
+  const [providerRevision, setProviderRevision] = useState(0)
+  const checked = useRef(false)
   const deposit = order.status === 'AWAITING_DEPOSIT'
   const amount = deposit ? order.depositAmount : order.balanceAmount
+  useEffect(() => {
+    let active = true
+    setProviderFailed(false)
+    loadPaymentProvider()
+      .then((value) => active && setProvider(value))
+      .catch(() => active && setProviderFailed(true))
+    return () => {
+      active = false
+    }
+  }, [providerRevision])
+  useEffect(() => {
+    if (provider === 'MERCADO_PAGO' && !checked.current) {
+      checked.current = true
+      void sync(true)
+    }
+  })
+  async function run(action: (session: NonNullable<Auth['session']>) => Promise<void>) {
+    if (!auth.session || submitting.current) return
+    submitting.current = true
+    setBusy(true)
+    setError('')
+    try {
+      await action(auth.session)
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Não foi possível falar com o Mercado Pago.')
+      if (error instanceof OrderError) {
+        if (error.status === 401) void auth.refresh()
+        if (error.code === 'CUSTOM_ORDER_NOT_PAYABLE')
+          orderRequest<CustomOrder>(`/api/custom-orders/${order.id}`)
+            .then((next) => onChanged(next, { ok: false, text: error.message }))
+            .catch(() => setError(error.message))
+      }
+    } finally {
+      submitting.current = false
+      setBusy(false)
+    }
+  }
+  function checkout() {
+    return run(async (session) => {
+      const result = await orderRequest<{ checkoutUrl: string }>(
+        `/api/custom-orders/${order.id}/payments/checkout`,
+        postOptions(session.csrfToken),
+      )
+      window.location.assign(result.checkoutUrl)
+    })
+  }
+  function sync(quiet: boolean) {
+    return run(async (session) => {
+      const updated = await orderRequest<CustomOrder>(
+        `/api/custom-orders/${order.id}/payments/sync`,
+        postOptions(session.csrfToken),
+      )
+      if (updated.status !== order.status)
+        onChanged(updated, {
+          ok: true,
+          text: deposit
+            ? 'Sinal aprovado pelo Mercado Pago. A produção da sua peça começou.'
+            : 'Saldo aprovado pelo Mercado Pago. Sua encomenda está liberada.',
+        })
+      else
+        onChanged(
+          updated,
+          quiet
+            ? undefined
+            : {
+                ok: false,
+                text: 'Ainda não recebemos a aprovação do Mercado Pago. Se você pagou com Pix, aguarde alguns instantes e atualize de novo.',
+              },
+        )
+    })
+  }
   async function pay(event: FormEvent) {
     event.preventDefault()
     if (!auth.session || submitting.current) return
@@ -441,6 +518,58 @@ function InstallmentPayment({
       setBusy(false)
     }
   }
+  if (provider === 'MERCADO_PAGO')
+    return (
+      <section className="checkout-review mt-6" aria-labelledby="installment-title">
+        <p className="eyebrow">Pagamento</p>
+        <h2 id="installment-title" className="display-title mt-3 text-2xl">
+          {deposit ? 'Pagar sinal com Mercado Pago' : 'Pagar saldo com Mercado Pago'}
+        </h2>
+        <p className="mt-4 text-sm leading-relaxed text-stone-600">
+          {deposit
+            ? 'A produção começa assim que o sinal for aprovado.'
+            : 'Com o saldo aprovado, a encomenda fica liberada para retirada ou entrega.'}{' '}
+          Você vai para a página do Mercado Pago para pagar com Pix ou cartão. Os dados do cartão ficam só com o Mercado
+          Pago.
+        </p>
+        {error && (
+          <p role="alert" className="form-error mt-5">
+            {error}
+          </p>
+        )}
+        <div className="mt-6 grid gap-4" aria-busy={busy}>
+          <p className="text-sm">
+            Valor {deposit ? 'do sinal' : 'do saldo'}: <strong>{currency(amount)}</strong>
+          </p>
+          <button className="button justify-self-start" disabled={busy} onClick={() => void checkout()}>
+            {busy ? 'Aguarde…' : deposit ? 'Pagar sinal com Mercado Pago' : 'Pagar saldo com Mercado Pago'}
+          </button>
+          <button className="text-link justify-self-start py-2" disabled={busy} onClick={() => void sync(false)}>
+            Já paguei, atualizar status
+          </button>
+        </div>
+      </section>
+    )
+  if (provider !== 'SIMULATED')
+    return (
+      <section className="checkout-review mt-6" aria-labelledby="installment-title">
+        <h2 id="installment-title" className="display-title text-2xl">
+          {deposit ? 'Pagar sinal' : 'Pagar saldo'}
+        </h2>
+        {providerFailed ? (
+          <div className="mt-4">
+            <p className="text-sm text-stone-600">Não foi possível carregar a forma de pagamento.</p>
+            <button className="text-link mt-3" onClick={() => setProviderRevision((value) => value + 1)}>
+              Tentar novamente
+            </button>
+          </div>
+        ) : (
+          <p role="status" className="mt-4 text-sm">
+            Carregando forma de pagamento…
+          </p>
+        )}
+      </section>
+    )
   return (
     <section className="checkout-review mt-6" aria-labelledby="installment-title">
       <p className="eyebrow">Ambiente de demonstração</p>
@@ -795,16 +924,15 @@ function OrderDetails({ auth, id, admin }: { auth: Auth; id: string; admin: bool
         </h2>
         {order.payments.length ? (
           <ul className="mt-4">
-            {order.payments.map((payment) => (
+            {order.payments.map((payment, index) => (
               <li key={payment.id} className="payment-attempt">
                 <div>
                   <strong className="text-sm">
                     {payment.installment === 'DEPOSIT' ? 'Sinal' : 'Saldo'} ·{' '}
-                    {payment.status === 'APPROVED' ? 'Aprovado' : 'Recusado'} ·{' '}
-                    {payment.paymentMethod === 'PIX' ? 'Pix' : 'Cartão à vista'}
+                    {payment.status === 'APPROVED' ? 'Aprovado' : 'Recusado'} · {paymentMethodLabel(payment)}
                   </strong>
                   <p className="mt-2 text-xs text-stone-600">
-                    Tentativa #{payment.id} · {orderDate(payment.createdAt)}
+                    Tentativa {order.payments.length - index} · {orderDate(payment.createdAt)}
                   </p>
                 </div>
                 <span className="text-sm">{currency(payment.amount)}</span>

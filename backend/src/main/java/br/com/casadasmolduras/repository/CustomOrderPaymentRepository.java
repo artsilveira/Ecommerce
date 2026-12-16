@@ -8,14 +8,21 @@ import br.com.casadasmolduras.model.CustomOrderTransitions;
 import br.com.casadasmolduras.model.PaymentRequest;
 import br.com.casadasmolduras.payment.PaymentGateway;
 import br.com.casadasmolduras.service.CustomOrderHashes;
+import br.com.casadasmolduras.service.RequestHash;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.sql.*;
 import java.util.*;
+import java.util.logging.Logger;
 
 public class CustomOrderPaymentRepository {
     public record Submission(CustomOrderPayment payment, CustomOrder order, boolean replayed) {}
 
+    public record Payable(String installment, BigDecimal amount) {}
+
     private record LockedOrder(String status, String method, BigDecimal deposit, BigDecimal balance) {}
+
+    private static final Logger LOGGER = Logger.getLogger(CustomOrderPaymentRepository.class.getName());
 
     private final PaymentGateway gateway;
 
@@ -53,20 +60,9 @@ public class CustomOrderPaymentRepository {
                         }
                     }
                 }
-                String installment;
-                BigDecimal amount;
-                if (order.status().equals("AWAITING_DEPOSIT")) {
-                    installment = "DEPOSIT";
-                    amount = order.deposit();
-                } else if (order.status().equals("AWAITING_BALANCE")
-                        && order.balance().signum() > 0) {
-                    installment = "BALANCE";
-                    amount = order.balance();
-                } else
-                    throw new ApiException(
-                            409,
-                            "CUSTOM_ORDER_NOT_PAYABLE",
-                            "Esta encomenda não possui parcela disponível para pagamento.");
+                Payable payable = installment(order);
+                String installment = payable.installment();
+                BigDecimal amount = payable.amount();
                 PaymentGateway.Decision decision = gateway.simulate(request, amount);
                 long paymentId;
                 try (PreparedStatement statement = connection.prepareStatement(
@@ -86,37 +82,15 @@ public class CustomOrderPaymentRepository {
                 }
                 if (decision.status().equals("APPROVED")) {
                     String method = request.paymentMethod().equals("PIX") ? "Pix" : "cartão";
-                    if (installment.equals("DEPOSIT")) {
-                        try (PreparedStatement statement = connection.prepareStatement(
-                                "UPDATE public.custom_orders SET status = 'IN_PRODUCTION', production_started_at = statement_timestamp() WHERE id = ? AND status = 'AWAITING_DEPOSIT'")) {
-                            statement.setLong(1, orderId);
-                            if (statement.executeUpdate() != 1)
-                                throw new SQLException("Estado inconsistente no pagamento.", "23514");
-                        }
-                        CustomOrderRepository.history(
-                                connection,
-                                orderId,
-                                userId,
-                                "AWAITING_DEPOSIT",
-                                "IN_PRODUCTION",
-                                "Sinal simulado aprovado por " + method + "; produção iniciada.");
-                    } else {
-                        String ready = CustomOrderTransitions.ready(order.method());
-                        try (PreparedStatement statement = connection.prepareStatement(
-                                "UPDATE public.custom_orders SET status = ? WHERE id = ? AND status = 'AWAITING_BALANCE'")) {
-                            statement.setString(1, ready);
-                            statement.setLong(2, orderId);
-                            if (statement.executeUpdate() != 1)
-                                throw new SQLException("Estado inconsistente no pagamento.", "23514");
-                        }
-                        CustomOrderRepository.history(
-                                connection,
-                                orderId,
-                                userId,
-                                "AWAITING_BALANCE",
-                                ready,
-                                "Saldo simulado aprovado por " + method + "; encomenda liberada.");
-                    }
+                    advance(
+                            connection,
+                            orderId,
+                            userId,
+                            installment,
+                            order.method(),
+                            installment.equals("DEPOSIT")
+                                    ? "Sinal simulado aprovado por " + method + "; produção iniciada."
+                                    : "Saldo simulado aprovado por " + method + "; encomenda liberada.");
                 }
                 Submission submission = new Submission(
                         attempt(connection, orderId, paymentId),
@@ -128,6 +102,141 @@ public class CustomOrderPaymentRepository {
                 OrderRepository.rollback(connection, exception);
                 throw exception;
             }
+        }
+    }
+
+    public Payable payable(long userId, long orderId) throws SQLException {
+        try (Connection connection = open()) {
+            connection.setAutoCommit(false);
+            try {
+                Payable payable = installment(lock(connection, userId, orderId));
+                connection.commit();
+                return payable;
+            } catch (SQLException | RuntimeException exception) {
+                OrderRepository.rollback(connection, exception);
+                throw exception;
+            }
+        }
+    }
+
+    public boolean record(long orderId, String installment, PaymentRepository.ProviderPayment payment)
+            throws SQLException {
+        try (Connection connection = open()) {
+            connection.setAutoCommit(false);
+            try {
+                long userId;
+                LockedOrder order;
+                try (PreparedStatement statement = connection.prepareStatement("""
+                    SELECT q.user_id, o.status, o.fulfillment_method, o.deposit_amount, o.balance_amount
+                    FROM public.custom_orders o JOIN public.quotes q ON q.id = o.quote_id
+                    WHERE o.id = ? FOR UPDATE OF o
+                    """)) {
+                    statement.setLong(1, orderId);
+                    try (ResultSet result = statement.executeQuery()) {
+                        if (!result.next()) {
+                            connection.commit();
+                            LOGGER.warning("Pagamento " + payment.id() + " do Mercado Pago aponta para a encomenda "
+                                    + orderId + ", que não existe.");
+                            return false;
+                        }
+                        userId = result.getLong("user_id");
+                        order = new LockedOrder(
+                                result.getString("status"),
+                                result.getString("fulfillment_method"),
+                                result.getBigDecimal("deposit_amount"),
+                                result.getBigDecimal("balance_amount"));
+                    }
+                }
+                try (PreparedStatement statement = connection.prepareStatement(
+                        "SELECT 1 FROM public.custom_order_payments WHERE provider = 'MERCADO_PAGO' AND provider_payment_id = ?")) {
+                    statement.setString(1, payment.id());
+                    try (ResultSet result = statement.executeQuery()) {
+                        if (result.next()) {
+                            connection.commit();
+                            return false;
+                        }
+                    }
+                }
+                BigDecimal expected = installment.equals("DEPOSIT") ? order.deposit() : order.balance();
+                if (payment.amount().compareTo(expected) != 0) {
+                    connection.commit();
+                    LOGGER.severe("Pagamento " + payment.id() + " do Mercado Pago tem valor " + payment.amount()
+                            + ", diferente da parcela da encomenda " + orderId
+                            + ". Confira no painel do Mercado Pago.");
+                    return false;
+                }
+                boolean approved = payment.status().equals("APPROVED");
+                if (approved) {
+                    String awaiting = installment.equals("DEPOSIT") ? "AWAITING_DEPOSIT" : "AWAITING_BALANCE";
+                    if (!order.status().equals(awaiting)) {
+                        connection.commit();
+                        LOGGER.severe("Pagamento " + payment.id() + " do Mercado Pago foi aprovado, mas a encomenda "
+                                + orderId + " está " + order.status() + ". Estorne pelo painel do Mercado Pago.");
+                        return false;
+                    }
+                }
+                try (PreparedStatement statement = connection.prepareStatement(
+                        "INSERT INTO public.custom_order_payments (custom_order_id, installment_type, payment_method, status, amount, idempotency_key, request_hash, failure_code, provider, provider_payment_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'MERCADO_PAGO', ?)")) {
+                    String reference = "mercadopago:" + payment.id();
+                    statement.setLong(1, orderId);
+                    statement.setString(2, installment);
+                    statement.setString(3, payment.paymentMethod());
+                    statement.setString(4, payment.status());
+                    statement.setBigDecimal(5, expected);
+                    statement.setObject(6, UUID.nameUUIDFromBytes(reference.getBytes(StandardCharsets.UTF_8)));
+                    statement.setString(7, RequestHash.sha256(reference));
+                    statement.setString(8, approved ? null : payment.failureCode());
+                    statement.setString(9, payment.id());
+                    statement.executeUpdate();
+                }
+                if (approved)
+                    advance(
+                            connection,
+                            orderId,
+                            userId,
+                            installment,
+                            order.method(),
+                            installment.equals("DEPOSIT")
+                                    ? "Sinal aprovado pelo Mercado Pago; produção iniciada."
+                                    : "Saldo aprovado pelo Mercado Pago; encomenda liberada.");
+                connection.commit();
+                return true;
+            } catch (SQLException | RuntimeException exception) {
+                OrderRepository.rollback(connection, exception);
+                throw exception;
+            }
+        }
+    }
+
+    private static Payable installment(LockedOrder order) {
+        if (order.status().equals("AWAITING_DEPOSIT")) return new Payable("DEPOSIT", order.deposit());
+        if (order.status().equals("AWAITING_BALANCE") && order.balance().signum() > 0)
+            return new Payable("BALANCE", order.balance());
+        throw new ApiException(
+                409, "CUSTOM_ORDER_NOT_PAYABLE", "Esta encomenda não possui parcela disponível para pagamento.");
+    }
+
+    private static void advance(
+            Connection connection, long orderId, long userId, String installment, String method, String reason)
+            throws SQLException {
+        if (installment.equals("DEPOSIT")) {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "UPDATE public.custom_orders SET status = 'IN_PRODUCTION', production_started_at = statement_timestamp() WHERE id = ? AND status = 'AWAITING_DEPOSIT'")) {
+                statement.setLong(1, orderId);
+                if (statement.executeUpdate() != 1)
+                    throw new SQLException("Estado inconsistente no pagamento.", "23514");
+            }
+            CustomOrderRepository.history(connection, orderId, userId, "AWAITING_DEPOSIT", "IN_PRODUCTION", reason);
+        } else {
+            String ready = CustomOrderTransitions.ready(method);
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "UPDATE public.custom_orders SET status = ? WHERE id = ? AND status = 'AWAITING_BALANCE'")) {
+                statement.setString(1, ready);
+                statement.setLong(2, orderId);
+                if (statement.executeUpdate() != 1)
+                    throw new SQLException("Estado inconsistente no pagamento.", "23514");
+            }
+            CustomOrderRepository.history(connection, orderId, userId, "AWAITING_BALANCE", ready, reason);
         }
     }
 

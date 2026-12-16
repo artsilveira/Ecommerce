@@ -5,10 +5,13 @@ import static org.junit.jupiter.api.Assertions.*;
 import br.com.casadasmolduras.config.*;
 import br.com.casadasmolduras.exception.ApiException;
 import br.com.casadasmolduras.model.*;
+import br.com.casadasmolduras.payment.MercadoPagoApi;
+import br.com.casadasmolduras.service.MercadoPagoCheckout;
 import java.math.BigDecimal;
 import java.sql.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.*;
 
 class CustomOrderRepositoryIntegrationTest {
@@ -494,5 +497,134 @@ class CustomOrderRepositoryIntegrationTest {
                 0,
                 number(
                         "SELECT CASE WHEN has_table_privilege('ecommerce_app','public.custom_order_payments','UPDATE') THEN 1 ELSE 0 END"));
+    }
+
+    static class FakeMercadoPago implements MercadoPagoApi {
+        final List<Payment> payments = new CopyOnWriteArrayList<>();
+        final List<PreferenceRequest> preferences = new ArrayList<>();
+
+        @Override
+        public String createPreference(PreferenceRequest request) {
+            preferences.add(request);
+            return "https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=teste";
+        }
+
+        @Override
+        public Payment payment(String id) {
+            return payments.stream().filter(p -> p.id().equals(id)).findFirst().orElseThrow();
+        }
+
+        @Override
+        public List<Payment> search(String externalReference) {
+            return payments.stream()
+                    .filter(p -> externalReference.equals(p.externalReference()))
+                    .toList();
+        }
+
+        String add(String status, String reference, String amount) {
+            String id = String.valueOf(NEXT_PAYMENT.getAndIncrement());
+            payments.add(new Payment(
+                    id,
+                    status,
+                    status.equals("approved") ? "accredited" : "cc_rejected_other_reason",
+                    reference,
+                    new BigDecimal(amount),
+                    "BRL",
+                    "credit_card",
+                    "master"));
+            return id;
+        }
+    }
+
+    static final AtomicLong NEXT_PAYMENT = new AtomicLong(System.currentTimeMillis() * 1000);
+
+    static MercadoPagoCheckout checkout(FakeMercadoPago api) {
+        return new MercadoPagoCheckout(api, null, null, payments, orders, "http://127.0.0.1:5173");
+    }
+
+    @Test
+    void mercadoPagoPaysDepositAndBalanceOnlyWithMatchingApprovedPayments() throws Exception {
+        var api = new FakeMercadoPago();
+        var checkout = checkout(api);
+        long id = approve(proposed("206.50"), pickup(1), UUID.randomUUID())
+                .order()
+                .id();
+        String deposit = "encomenda-" + id + "-sinal", balance = "encomenda-" + id + "-saldo";
+
+        assertTrue(checkout.startCustom(customer, id).startsWith("https://"));
+        var preference = api.preferences.getFirst();
+        assertEquals(deposit, preference.reference());
+        assertEquals(new BigDecimal("103.25"), preference.amount());
+        assertEquals("http://127.0.0.1:5173/pagamento/encomenda/" + id, preference.returnUrl());
+        assertEquals("Sinal da encomenda #" + id + " - Casa das Molduras", preference.title());
+        business("CUSTOM_ORDER_NOT_FOUND", () -> checkout.startCustom(other, id));
+        business("CUSTOM_ORDER_NOT_FOUND", () -> checkout.syncCustom(other, id));
+
+        checkout.notified(api.add("rejected", deposit, "103.25"));
+        checkout.notified(api.add("approved", deposit, "10.00"));
+        checkout.notified(api.add("approved", balance, "103.25"));
+        checkout.notified(api.add("pending", deposit, "103.25"));
+        checkout.notified(api.add("approved", "encomenda-" + id, "103.25"));
+        var afterNoise = orders.findForCustomer(customer, id);
+        assertEquals("AWAITING_DEPOSIT", afterNoise.status());
+        assertEquals(1, afterNoise.payments().size());
+        assertEquals("DECLINED", afterNoise.payments().getFirst().status());
+        assertEquals("MERCADO_PAGO", afterNoise.payments().getFirst().provider());
+
+        String paid = api.add("approved", deposit, "103.25");
+        var synced = checkout.syncCustom(customer, id);
+        assertEquals("IN_PRODUCTION", synced.status());
+        assertNotNull(synced.productionStartedAt());
+        assertEquals(2, synced.payments().size());
+        assertEquals("CARD", synced.payments().getFirst().paymentMethod());
+        checkout.notified(paid);
+        checkout.syncCustom(customer, id);
+        checkout.notified(api.add("approved", deposit, "103.25"));
+        assertEquals(2, payments.list(customer, id).size());
+        assertEquals(
+                "Sinal aprovado pelo Mercado Pago; produção iniciada.",
+                orders.findForAdmin(id).history().getLast().reason());
+        business("CUSTOM_ORDER_NOT_PAYABLE", () -> checkout.startCustom(customer, id));
+
+        move(id, "IN_PRODUCTION", "AWAITING_BALANCE");
+        checkout.startCustom(customer, id);
+        assertEquals(balance, api.preferences.getLast().reference());
+        assertEquals(
+                "Saldo da encomenda #" + id + " - Casa das Molduras",
+                api.preferences.getLast().title());
+        api.add("approved", balance, "103.25");
+        var ready = checkout.syncCustom(customer, id);
+        assertEquals("READY_FOR_PICKUP", ready.status());
+        assertEquals(3, ready.payments().size());
+        assertEquals(
+                2,
+                number(
+                        "SELECT count(*) FROM custom_order_payments WHERE custom_order_id=? AND provider='MERCADO_PAGO' AND status='APPROVED'",
+                        id));
+        assertEquals("COMPLETED", move(id, "READY_FOR_PICKUP", "COMPLETED").status());
+    }
+
+    @Test
+    void concurrentMercadoPagoNotificationsRecordThePaymentOnce() throws Exception {
+        var api = new FakeMercadoPago();
+        var checkout = checkout(api);
+        long id =
+                approve(proposed("80.00"), pickup(1), UUID.randomUUID()).order().id();
+        String paid = api.add("approved", "encomenda-" + id + "-sinal", "40.00");
+        var start = new CountDownLatch(1);
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<?>> futures = new ArrayList<>();
+            for (int i = 0; i < 6; i++)
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    checkout.notified(paid);
+                    return null;
+                }));
+            start.countDown();
+            for (var future : futures) future.get();
+        }
+        assertEquals("IN_PRODUCTION", orders.findForCustomer(customer, id).status());
+        assertEquals(1, number("SELECT count(*) FROM custom_order_payments WHERE custom_order_id=?", id));
+        assertEquals(2, number("SELECT count(*) FROM custom_order_history WHERE custom_order_id=?", id));
     }
 }

@@ -61,7 +61,7 @@ class PaymentProviderHandlerTest {
 
     class Checkout extends MercadoPagoCheckout {
         Checkout() {
-            super(null, PAYMENTS, ORDERS, "http://127.0.0.1:5173");
+            super(null, PAYMENTS, ORDERS, null, null, "http://127.0.0.1:5173");
         }
 
         @Override

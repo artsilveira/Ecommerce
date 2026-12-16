@@ -12,6 +12,7 @@ import br.com.casadasmolduras.http.RequestBody;
 import br.com.casadasmolduras.model.*;
 import br.com.casadasmolduras.repository.CustomOrderPaymentRepository;
 import br.com.casadasmolduras.repository.CustomOrderRepository;
+import br.com.casadasmolduras.service.MercadoPagoCheckout;
 import com.google.gson.Strictness;
 import com.google.gson.stream.*;
 import com.sun.net.httpserver.*;
@@ -26,14 +27,25 @@ public class CustomOrderHandler extends ApiHandler {
     private final CustomOrderPaymentRepository payments;
     private final SessionGuard guard;
     private final boolean admin;
+    private final MercadoPagoCheckout checkout;
 
     public CustomOrderHandler(
             CustomOrderRepository orders, CustomOrderPaymentRepository payments, SessionGuard guard, boolean admin) {
+        this(orders, payments, guard, admin, null);
+    }
+
+    public CustomOrderHandler(
+            CustomOrderRepository orders,
+            CustomOrderPaymentRepository payments,
+            SessionGuard guard,
+            boolean admin,
+            MercadoPagoCheckout checkout) {
         super("em encomenda", "Não foi possível concluir a operação da encomenda. Tente novamente.");
         this.orders = orders;
         this.payments = payments;
         this.guard = guard;
         this.admin = admin;
+        this.checkout = checkout;
     }
 
     @Override
@@ -133,7 +145,20 @@ public class CustomOrderHandler extends ApiHandler {
                 JsonResponse.send(exchange, 200, payments.list(user(exchange, false), id));
                 return;
             }
-            if ((!admin && parts.length == 3 && parts[2].equals("simulate")) || (admin && parts.length == 2)) {
+            if (!admin
+                    && checkout != null
+                    && parts.length == 3
+                    && (parts[2].equals("checkout") || parts[2].equals("sync"))) {
+                allow(exchange, "POST");
+                long userId = user(exchange, true);
+                RequestBody.requireEmpty(exchange, "Esta ação não aceita corpo.");
+                if (parts[2].equals("checkout"))
+                    JsonResponse.send(exchange, 201, Map.of("checkoutUrl", checkout.startCustom(userId, id)));
+                else JsonResponse.send(exchange, 200, checkout.syncCustom(userId, id));
+                return;
+            }
+            if ((!admin && checkout == null && parts.length == 3 && parts[2].equals("simulate"))
+                    || (admin && parts.length == 2)) {
                 allow(exchange, "POST");
                 long actor = user(exchange, true);
                 UUID key = Idempotency.key(exchange);

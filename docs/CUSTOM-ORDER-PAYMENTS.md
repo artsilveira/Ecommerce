@@ -37,6 +37,8 @@ custom_order_payments já existia na instância, conforme inspeção de 15/12/20
 
 POST exige sessão, origem permitida, X-CSRF-Token e Idempotency-Key com UUID. O pagamento usa o mesmo corpo do pagamento de pedidos, {"paymentMethod": "PIX", "outcome": "APPROVED"}. A etapa aceita somente {"expectedStatus", "newStatus", "reason"}, com motivo de até 500 caracteres e corpo de até 8 KiB.
 
+Com PAYMENT_MODE=MERCADO_PAGO a rota simulate responde 404 e o cliente paga pelo Mercado Pago; ver [MERCADO-PAGO.md](MERCADO-PAGO.md#encomendas).
+
 A parcela é definida pelo servidor a partir da situação: AWAITING_DEPOSIT cobra deposit_amount e AWAITING_BALANCE cobra balance_amount. O valor nunca vem do cliente.
 
 ## Concorrência e recuperação

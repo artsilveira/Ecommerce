@@ -36,7 +36,8 @@ class MercadoPagoPaymentIntegrationTest {
         }
     };
     static final FakeApi api = new FakeApi();
-    static final MercadoPagoCheckout checkout = new MercadoPagoCheckout(api, payments, orders, "http://127.0.0.1:5173");
+    static final MercadoPagoCheckout checkout =
+            new MercadoPagoCheckout(api, payments, orders, null, null, "http://127.0.0.1:5173");
     static final long RUN = System.currentTimeMillis() * 1000;
     static long ana, bruno, product;
 

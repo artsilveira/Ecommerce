@@ -10,4 +10,5 @@ public record CustomOrderPayment(
         String status,
         BigDecimal amount,
         String failureCode,
-        String createdAt) {}
+        String createdAt,
+        String provider) {}

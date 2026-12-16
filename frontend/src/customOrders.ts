@@ -24,11 +24,12 @@ export interface CustomOrderPayment {
   id: number
   customOrderId: number
   installment: 'DEPOSIT' | 'BALANCE'
-  paymentMethod: 'PIX' | 'CARD'
+  paymentMethod: 'PIX' | 'CARD' | 'WALLET'
   status: 'APPROVED' | 'DECLINED'
   amount: number
   failureCode?: string
   createdAt: string
+  provider: 'SIMULATED' | 'MERCADO_PAGO'
 }
 export interface CustomOrderHistory {
   previousStatus?: string

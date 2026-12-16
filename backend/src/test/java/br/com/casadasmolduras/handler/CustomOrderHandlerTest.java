@@ -387,6 +387,65 @@ class CustomOrderHandlerTest {
     }
 
     @Test
+    void mercadoPagoModeStartsAndSyncsInsteadOfSimulating() throws Exception {
+        List<String> calls = new ArrayList<>();
+        var checkout = new MercadoPagoCheckout(null, null, null, payments, orders, "http://127.0.0.1:5173") {
+            @Override
+            public String startCustom(long userId, long orderId) {
+                calls.add("start " + userId + " " + orderId);
+                return "https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=teste";
+            }
+
+            @Override
+            public CustomOrder syncCustom(long userId, long orderId) {
+                calls.add("sync " + userId + " " + orderId);
+                return null;
+            }
+        };
+        var guard = new SessionGuard(auth, new AuthSettings(base, false));
+        server.removeContext("/api/custom-orders");
+        server.createContext("/api/custom-orders", new CustomOrderHandler(orders, payments, guard, false, checkout));
+        var started = send("/api/custom-orders/31/payments/checkout", "POST", "", true);
+        assertEquals(201, started.statusCode());
+        assertTrue(started.body().contains("\"checkoutUrl\":\"https://www.mercadopago.com.br/"));
+        assertEquals(
+                200,
+                send("/api/custom-orders/31/payments/sync", "POST", "", true).statusCode());
+        assertEquals(List.of("start 7 31", "sync 7 31"), calls);
+        assertEquals(
+                400,
+                send("/api/custom-orders/31/payments/checkout", "POST", "{}", true)
+                        .statusCode());
+        assertEquals(
+                405,
+                send("/api/custom-orders/31/payments/sync", "GET", "", true).statusCode());
+        assertEquals(
+                401,
+                send("/api/custom-orders/31/payments/checkout", "POST", "", false)
+                        .statusCode());
+        assertEquals(
+                403,
+                send("/api/custom-orders/31/payments/checkout", "POST", "", false, "Cookie", "casa_session=" + TOKEN)
+                        .statusCode());
+        assertEquals(
+                404,
+                send(
+                                "/api/custom-orders/31/payments/simulate",
+                                "POST",
+                                "{\"paymentMethod\":\"PIX\",\"outcome\":\"APPROVED\"}",
+                                true,
+                                "Idempotency-Key",
+                                KEY)
+                        .statusCode());
+        assertEquals(2, calls.size());
+        assertEquals(0, payments.calls);
+        assertEquals(
+                404,
+                send("/api/admin/custom-orders/31/payments/checkout", "POST", "", true)
+                        .statusCode());
+    }
+
+    @Test
     void customerCancelsWithCsrfAndNoBody() throws Exception {
         assertEquals(200, send("/api/custom-orders/31/cancel", "POST", "", true).statusCode());
         assertEquals(7L, orders.user);
@@ -411,7 +470,15 @@ class CustomOrderHandlerTest {
 
         CustomOrderPayment payment() {
             return new CustomOrderPayment(
-                    5, 31, "DEPOSIT", "PIX", "APPROVED", new BigDecimal("36.60"), null, "2026-12-15T12:00:00Z");
+                    5,
+                    31,
+                    "DEPOSIT",
+                    "PIX",
+                    "APPROVED",
+                    new BigDecimal("36.60"),
+                    null,
+                    "2026-12-15T12:00:00Z",
+                    "SIMULATED");
         }
 
         @Override

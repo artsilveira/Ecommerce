@@ -127,10 +127,18 @@ public class Application {
         var orders = new OrderRepository(checkoutSettings);
         var orderHandler = new OrderHandler(orders, guard, checkoutSettings);
         var payments = new PaymentRepository(orders, paymentGateway);
+        var customOrders = new CustomOrderRepository(checkoutSettings);
+        var customOrderPayments = new CustomOrderPaymentRepository(paymentGateway);
         var mercadoPago = paymentSettings.mercadoPago();
         var checkout = mercadoPago == null
                 ? null
-                : new MercadoPagoCheckout(new MercadoPagoClient(mercadoPago), payments, orders, mercadoPago.siteUrl());
+                : new MercadoPagoCheckout(
+                        new MercadoPagoClient(mercadoPago),
+                        payments,
+                        orders,
+                        customOrderPayments,
+                        customOrders,
+                        mercadoPago.siteUrl());
         var paymentHandler = new PaymentHandler(payments, guard, checkout);
         server.createContext(
                 "/api/payments",
@@ -145,9 +153,7 @@ public class Application {
 
         var quotes = new QuoteRepository();
         var proposals = new ProposalRepository(ProposalSettings.fromEnvironment());
-        var customOrders = new CustomOrderRepository(checkoutSettings);
-        var customOrderPayments = new CustomOrderPaymentRepository(paymentGateway);
-        var customerCustomOrders = new CustomOrderHandler(customOrders, customOrderPayments, guard, false);
+        var customerCustomOrders = new CustomOrderHandler(customOrders, customOrderPayments, guard, false, checkout);
         var adminCustomOrders = new CustomOrderHandler(customOrders, customOrderPayments, guard, true);
         server.createContext(
                 "/api/quotes",
