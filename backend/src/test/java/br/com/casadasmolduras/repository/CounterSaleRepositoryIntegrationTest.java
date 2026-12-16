@@ -7,21 +7,17 @@ import java.sql.*;
 import java.util.*;
 import java.util.concurrent.*;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class CounterSaleRepositoryIntegrationTest{
-    static final String URL="jdbc:postgresql://127.0.0.1:55443/catalog_test";
+    static final TestDatabase db=new TestDatabase("counter_sales_test");
     static final CounterSaleRepository sales=new CounterSaleRepository(){@Override protected Connection open()throws SQLException{return app();}};
     static long actor,other,product;
-    static Connection app()throws SQLException{return DriverManager.getConnection(URL,"ecommerce_app","");}
-    static Connection owner()throws SQLException{return DriverManager.getConnection(URL,"custom_order_test_owner","");}
+    static Connection app()throws SQLException{return db.app();}
+    static Connection owner()throws SQLException{return db.owner();}
     @BeforeAll static void isolatedOnly()throws Exception{
-        assumeTrue("isolated".equals(System.getenv("CATALOG_TEST_ALLOW_WRITES")),"Disposable catalog fixture not enabled");
-        try(var c=owner();var s=c.createStatement();var r=s.executeQuery("SELECT current_user,inet_server_port(),current_database()")){
-            r.next();assertEquals("custom_order_test_owner",r.getString(1));assertEquals(55443,r.getInt(2));assertEquals("catalog_test",r.getString(3));
-        }
-        actor=number("INSERT INTO users(name,email) VALUES ('Balcão','balcao@exemplo.test') RETURNING id");
-        other=number("INSERT INTO users(name,email) VALUES ('Outra loja','outra@exemplo.test') RETURNING id");
+        db.requireIsolated();
+        actor=number("INSERT INTO users(name,email,password_hash) VALUES ('Balcão','balcao@exemplo.test','hash') RETURNING id");
+        other=number("INSERT INTO users(name,email,password_hash) VALUES ('Outra loja','outra@exemplo.test','hash') RETURNING id");
         long category=number("INSERT INTO categories(name,slug) VALUES ('Balcão',?) RETURNING id","balcao-"+UUID.randomUUID());
         product=number("INSERT INTO products(category_id,name,slug,description,material,is_active) VALUES (?,'Moldura Porto',?,'Texto.','Pinus',true) RETURNING id",category,"porto-"+UUID.randomUUID());
     }

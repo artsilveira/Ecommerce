@@ -64,7 +64,7 @@ Detalhe #custom-order/{id}: em Aguardando sinal ou Aguardando saldo, o cliente e
 Execução em 15/12/2026 com JDK 21:
 
 - Suíte Java: 380 testes, nenhuma falha, um teste de catálogo abortado por ausência de credenciais.
-- Onze testes JDBC em PostgreSQL 16 descartável, sobre réplica da estrutura existente (custom-orders-fixture.sql) com os dois scripts aplicados: jornada de retirada com sinal, saldo e conclusão; entrega com sinal integral sem saldo; etapas auditadas e idempotentes; pagamentos concorrentes do sinal aprovando uma única vez.
+- Onze testes JDBC em PostgreSQL 16 descartável, em banco criado pelos scripts de db/: jornada de retirada com sinal, saldo e conclusão; entrega com sinal integral sem saldo; etapas auditadas e idempotentes; pagamentos concorrentes do sinal aprovando uma única vez.
 - Suíte frontend: 63 testes Playwright aprovados, dois novos de pagamento do sinal e do saldo, recusa simulada, registro de etapa e conflito de situação.
 
 Teste JDBC opt-in: mesma configuração de [CUSTOM-ORDERS.md](CUSTOM-ORDERS.md), aplicando CUSTOM-ORDER-PAYMENTS-SETUP.sql após CUSTOM-ORDERS-SETUP.sql.

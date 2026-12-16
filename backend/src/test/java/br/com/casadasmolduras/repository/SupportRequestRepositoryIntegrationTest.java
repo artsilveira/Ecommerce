@@ -9,10 +9,9 @@ import java.sql.*;
 import java.util.*;
 import java.util.concurrent.*;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class SupportRequestRepositoryIntegrationTest{
-    static final String URL="jdbc:postgresql://127.0.0.1:55443/postgres";
+    static final TestDatabase db=new TestDatabase("support_requests_test");
     static final CheckoutSettings FEES=new CheckoutSettings(new BigDecimal("15.00"),new BigDecimal("25.00"));
     static final SupportRequestRepository support=new SupportRequestRepository(){@Override protected Connection open()throws SQLException{return app();}};
     static final OrderRepository orderRepository=new OrderRepository(FEES){@Override protected Connection open()throws SQLException{return app();}};
@@ -22,17 +21,15 @@ class SupportRequestRepositoryIntegrationTest{
     static final ProposalRepository proposals=new ProposalRepository(new ProposalSettings(7,new BigDecimal("50.00"))){@Override protected Connection open()throws SQLException{return app();}};
     static final QuoteRepository quotes=new QuoteRepository(){@Override protected Connection open()throws SQLException{return app();}};
     static long customer,other,actor,product;
-    static Connection app()throws SQLException{return DriverManager.getConnection(URL,"ecommerce_app","");}
-    static Connection owner()throws SQLException{return DriverManager.getConnection(URL,"custom_order_test_owner","");}
+    static Connection app()throws SQLException{return db.app();}
+    static Connection owner()throws SQLException{return db.owner();}
     @BeforeAll static void isolatedOnly()throws Exception{
-        assumeTrue("isolated".equals(System.getenv("CUSTOM_ORDER_TEST_ALLOW_WRITES")),"Disposable post-sale fixture not enabled");
-        try(var c=owner();var s=c.createStatement();var r=s.executeQuery("SELECT current_user,inet_server_port()")){
-            r.next();assertEquals("custom_order_test_owner",r.getString(1));assertEquals(55443,r.getInt(2));
-        }
-        customer=number("INSERT INTO users(name,email) VALUES ('Carla','carla@exemplo.test') RETURNING id");
-        other=number("INSERT INTO users(name,email) VALUES ('Davi','davi@exemplo.test') RETURNING id");
-        actor=number("INSERT INTO users(name,email) VALUES ('Administração','loja@exemplo.test') RETURNING id");
-        product=number("INSERT INTO products(name) VALUES ('Moldura Lisboa') RETURNING id");
+        db.requireIsolated();
+        customer=number("INSERT INTO users(name,email,password_hash) VALUES ('Carla','carla@exemplo.test','hash') RETURNING id");
+        other=number("INSERT INTO users(name,email,password_hash) VALUES ('Davi','davi@exemplo.test','hash') RETURNING id");
+        actor=number("INSERT INTO users(name,email,password_hash) VALUES ('Administração','loja@exemplo.test','hash') RETURNING id");
+        long category=number("INSERT INTO categories(name,slug) VALUES ('Molduras','molduras') RETURNING id");
+        product=number("INSERT INTO products(category_id,name,slug,description,material) VALUES (?,'Moldura Lisboa','moldura-lisboa','Texto.','Pinus') RETURNING id",category);
     }
     static long number(String sql,Object...args)throws SQLException{
         try(var c=owner();var s=c.prepareStatement(sql)){

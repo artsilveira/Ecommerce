@@ -8,22 +8,18 @@ import java.sql.*;
 import java.util.*;
 import java.util.concurrent.*;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class QuoteRepositoryIntegrationTest {
-    static final String URL="jdbc:postgresql://127.0.0.1:55441/postgres";
+    static final TestDatabase db=new TestDatabase("quotes_test");
     static final QuoteRepository quotes=new QuoteRepository(){
-        @Override protected Connection open()throws SQLException{return DriverManager.getConnection(URL,"ecommerce_app","");}
+        @Override protected Connection open()throws SQLException{return db.app();}
     };
     static long customer,other;
-    static Connection owner()throws SQLException{return DriverManager.getConnection(URL,"quote_test_owner","");}
+    static Connection owner()throws SQLException{return db.owner();}
     @BeforeAll static void isolatedOnly()throws Exception{
-        assumeTrue("isolated".equals(System.getenv("QUOTE_TEST_ALLOW_WRITES")),"Disposable quote fixture not enabled");
-        try(var c=owner();var s=c.createStatement();var r=s.executeQuery("SELECT current_user,inet_server_port()")){
-            r.next();assertEquals("quote_test_owner",r.getString(1));assertEquals(55441,r.getInt(2));
-        }
-        customer=number("INSERT INTO users(name,email) VALUES ('Quote customer','quote1@exemplo.test') RETURNING id");
-        other=number("INSERT INTO users(name,email) VALUES ('Other customer','quote2@exemplo.test') RETURNING id");
+        db.requireIsolated();
+        customer=number("INSERT INTO users(name,email,password_hash) VALUES ('Quote customer','quote1@exemplo.test','hash') RETURNING id");
+        other=number("INSERT INTO users(name,email,password_hash) VALUES ('Other customer','quote2@exemplo.test','hash') RETURNING id");
     }
     static QuoteRequest request(){return new QuoteRequest("FRAME",new BigDecimal("30"),new BigDecimal("40.00"),"INTERNAL"," Preto ",true," Arte física. ");}
     static long number(String sql,Object...args)throws SQLException{
@@ -85,7 +81,5 @@ class QuoteRepositoryIntegrationTest {
         assertNull(detail.cancellationReason());
         var request=new QuoteRequest("MIRROR",new BigDecimal("120"),new BigDecimal("70"),"EXTERNAL","Dourado",false,"Parede.");
         assertTrue(quotes.create(customer,UUID.randomUUID(),request).quote().requiresManualReview());
-        assertEquals(0,number("SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('orders','stock_movements')"),
-            "Quote requests do not require ready-product orders or inventory tables");
     }
 }

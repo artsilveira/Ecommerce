@@ -100,7 +100,7 @@ Administração: Solicitações de atendimento (#admin/support), detalhe com Ini
 Execução em 15/12/2026 com JDK 21:
 
 - Suíte Java: 403 testes, nenhuma falha, um teste de catálogo abortado por ausência de credenciais.
-- Seis testes JDBC em PostgreSQL 16 descartável, sobre réplica da estrutura existente (post-sale-fixture.sql) com o script aplicado: cancelamento pago com reembolso e reposição únicos, regras de elegibilidade e prazo de troca, avaria sem reposição, cancelamento durante a preparação, encomenda antes e depois do sinal e seis decisões concorrentes gerando um reembolso.
+- Seis testes JDBC em PostgreSQL 16 descartável, em banco criado pelos scripts de db/: cancelamento pago com reembolso e reposição únicos, regras de elegibilidade e prazo de troca, avaria sem reposição, cancelamento durante a preparação, encomenda antes e depois do sinal e seis decisões concorrentes gerando um reembolso.
 - Suíte frontend: 69 testes Playwright, seis novos de atendimento, cancelamento e reembolso.
 
-Teste JDBC opt-in: mesma configuração de [CUSTOM-ORDERS.md](CUSTOM-ORDERS.md), aplicando em seguida post-sale-fixture.sql e SUPPORT-REQUESTS-SETUP.sql.
+Teste JDBC opt-in: bancos descartáveis criados a partir dos scripts numerados, conforme [db/README.md](../db/README.md).

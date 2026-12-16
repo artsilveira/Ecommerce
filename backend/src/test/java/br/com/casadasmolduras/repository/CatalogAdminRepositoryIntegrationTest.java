@@ -8,20 +8,16 @@ import java.sql.*;
 import java.util.*;
 import java.util.concurrent.*;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class CatalogAdminRepositoryIntegrationTest{
-    static final String URL="jdbc:postgresql://127.0.0.1:55443/catalog_test";
+    static final TestDatabase db=new TestDatabase("catalog_test");
     static final CatalogAdminRepository catalog=new CatalogAdminRepository(){@Override protected Connection open()throws SQLException{return app();}};
     static long actor;
-    static Connection app()throws SQLException{return DriverManager.getConnection(URL,"ecommerce_app","");}
-    static Connection owner()throws SQLException{return DriverManager.getConnection(URL,"custom_order_test_owner","");}
+    static Connection app()throws SQLException{return db.app();}
+    static Connection owner()throws SQLException{return db.owner();}
     @BeforeAll static void isolatedOnly()throws Exception{
-        assumeTrue("isolated".equals(System.getenv("CATALOG_TEST_ALLOW_WRITES")),"Disposable catalog fixture not enabled");
-        try(var c=owner();var s=c.createStatement();var r=s.executeQuery("SELECT current_user,inet_server_port(),current_database()")){
-            r.next();assertEquals("custom_order_test_owner",r.getString(1));assertEquals(55443,r.getInt(2));assertEquals("catalog_test",r.getString(3));
-        }
-        actor=number("INSERT INTO users(name,email) VALUES ('Administração','loja@exemplo.test') RETURNING id");
+        db.requireIsolated();
+        actor=number("INSERT INTO users(name,email,password_hash) VALUES ('Administração','loja@exemplo.test','hash') RETURNING id");
     }
     static long number(String sql,Object...args)throws SQLException{
         try(var c=owner();var s=c.prepareStatement(sql)){

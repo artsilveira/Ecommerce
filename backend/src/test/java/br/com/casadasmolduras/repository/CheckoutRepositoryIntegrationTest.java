@@ -9,24 +9,20 @@ import java.sql.*;
 import java.util.*;
 import java.util.concurrent.*;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class CheckoutRepositoryIntegrationTest{
-    static final String URL="jdbc:postgresql://127.0.0.1:55443/checkout_test";
+    static final TestDatabase db=new TestDatabase("checkout_test");
     static final CheckoutSettings FEES=new CheckoutSettings(new BigDecimal("15.00"),new BigDecimal("25.00"));
     static final OrderRepository orders=orders();
     static final PaymentRepository payments=new PaymentRepository(orders,new SimulatedPaymentGateway()){@Override protected Connection open()throws SQLException{return app();}};
     static long ana,bruno,category,product;
     static OrderRepository orders(){return new OrderRepository(FEES){@Override protected Connection open()throws SQLException{return app();}};}
-    static Connection app()throws SQLException{return DriverManager.getConnection(URL,"ecommerce_app","");}
-    static Connection owner()throws SQLException{return DriverManager.getConnection(URL,"custom_order_test_owner","");}
+    static Connection app()throws SQLException{return db.app();}
+    static Connection owner()throws SQLException{return db.owner();}
     @BeforeAll static void isolatedOnly()throws Exception{
-        assumeTrue("isolated".equals(System.getenv("CHECKOUT_TEST_ALLOW_WRITES")),"Disposable checkout fixture not enabled");
-        try(var c=owner();var s=c.createStatement();var r=s.executeQuery("SELECT current_user,inet_server_port(),current_database()")){
-            r.next();assertEquals("custom_order_test_owner",r.getString(1));assertEquals(55443,r.getInt(2));assertEquals("checkout_test",r.getString(3));
-        }
-        ana=number("INSERT INTO users(name,email) VALUES ('Ana','ana@exemplo.test') RETURNING id");
-        bruno=number("INSERT INTO users(name,email) VALUES ('Bruno','bruno@exemplo.test') RETURNING id");
+        db.requireIsolated();
+        ana=number("INSERT INTO users(name,email,password_hash) VALUES ('Ana','ana@exemplo.test','hash') RETURNING id");
+        bruno=number("INSERT INTO users(name,email,password_hash) VALUES ('Bruno','bruno@exemplo.test','hash') RETURNING id");
         category=number("INSERT INTO categories(name,slug) VALUES ('Molduras',?) RETURNING id","molduras-"+UUID.randomUUID());
         product=number("INSERT INTO products(category_id,name,slug,description,material,is_active) VALUES (?,'Moldura Maresia',?,'Texto.','Pinus',true) RETURNING id",category,"maresia-"+UUID.randomUUID());
     }
@@ -59,7 +55,7 @@ class CheckoutRepositoryIntegrationTest{
     }
 
     @Test void customerCannotHoldMoreThanThreePendingOrders()throws Exception{
-        long carla=number("INSERT INTO users(name,email) VALUES ('Carla',?) RETURNING id","carla-"+UUID.randomUUID()+"@exemplo.test");
+        long carla=number("INSERT INTO users(name,email,password_hash) VALUES ('Carla',?,'hash') RETURNING id","carla-"+UUID.randomUUID()+"@exemplo.test");
         long item=variant(10);
         var first=pickup(item,1);var key=UUID.randomUUID();String hash=orders.review(carla,first).reviewHash();
         long firstId=orders.create(carla,first,hash,key).order().id();

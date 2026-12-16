@@ -57,5 +57,5 @@ Link Esqueci minha senha na tela de login (#forgot-password), com mensagem neutr
 ## Validação
 
 - JUnit: PasswordResetHandlerTest com repositórios controlados e hashing real (resposta neutra, limite por hora, invalidação de links anteriores, uso único, expiração, política de senha, revogação de sessões, protocolo HTTP e falhas sem detalhes), OutboxMailerTest e PasswordResetSettingsTest.
-- JDBC opt-in: PasswordResetRepositoryIntegrationTest no banco descartável password_reset_test, com password-reset-fixture.sql e PASSWORD-RESET-SETUP.sql e PASSWORD_RESET_TEST_ALLOW_WRITES=isolated. Verifica prazo de 30 minutos gravado pelo banco, invalidação de links anteriores, limite por hora, conta inativa, troca única com revogação das sessões, disputa entre confirmações simultâneas e as permissões do papel ecommerce_app.
+- JDBC opt-in: PasswordResetRepositoryIntegrationTest em banco descartável criado conforme [db/README.md](../db/README.md). Verifica prazo de 30 minutos gravado pelo banco, invalidação de links anteriores, limite por hora, conta inativa, troca única com revogação das sessões, disputa entre confirmações simultâneas e as permissões do papel ecommerce_app.
 - Playwright: password-reset.spec.ts com API simulada, incluindo largura de 360 px.
