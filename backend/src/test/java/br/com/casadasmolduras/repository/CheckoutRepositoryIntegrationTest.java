@@ -236,6 +236,27 @@ class CheckoutRepositoryIntegrationTest {
     }
 
     @Test
+    void readingAnOverdueOrderShowsItExpiredWithoutWriting() throws Exception {
+        long variant = variant(2);
+        var order = buy(ana, variant, 2);
+        expire(order.id());
+        assertEquals("EXPIRED", orders.find(ana, order.id()).status());
+        assertTrue(orders.list(ana).stream()
+                .anyMatch(item -> item.id() == order.id() && item.status().equals("EXPIRED")));
+        try (var c = owner();
+                var s = c.prepareStatement("SELECT status FROM orders WHERE id=?")) {
+            s.setLong(1, order.id());
+            try (var r = s.executeQuery()) {
+                r.next();
+                assertEquals("PENDING_PAYMENT", r.getString(1));
+            }
+        }
+        assertEquals(2, reserved(variant));
+        assertTrue(orders.expirePending() >= 1);
+        assertEquals(0, reserved(variant));
+    }
+
+    @Test
     void reservationsLeftByAPreviousRunAreRecoveredByANewInstance() throws Exception {
         long variant = variant(4);
         var order = buy(bruno, variant, 4);
