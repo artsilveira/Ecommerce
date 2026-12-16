@@ -4,7 +4,7 @@ Revisão: 15/12/2026. Implementação: API e interface concluídas. Configuraç�
 
 ## Escopo
 
-Painel exclusivo para ADMIN, com consulta dos pedidos da loja, filtros por situação/modalidade, paginação, detalhes do cliente e recebimento, snapshots dos itens, histórico e avanço operacional. Não inclui edição de preços, gestão de catálogo, ajustes de estoque, promoção de usuários e solicitações de atendimento. O cancelamento de pedido pago com reembolso está em [SUPPORT-REQUESTS.md](SUPPORT-REQUESTS.md).
+Painel exclusivo para ADMIN, com consulta dos pedidos da loja, filtros por situação/modalidade, paginação, detalhes do cliente e recebimento, snapshots dos itens, histórico e avanço operacional. Não inclui gestão de catálogo, ajustes de estoque, promoção de usuários e solicitações de atendimento. O cadastro de produtos e preços está em [CATALOG-ADMIN.md](CATALOG-ADMIN.md). O cancelamento de pedido pago com reembolso está em [SUPPORT-REQUESTS.md](SUPPORT-REQUESTS.md).
 
 A aplicação utiliza orders, order_items, order_history, users e payment_attempts já existentes. Não cria tabelas, índices ou migrações na inicialização.
 
