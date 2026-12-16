@@ -122,6 +122,9 @@ class HttpHelpersTest {
         assertError(new AuthenticationException(), 401, "UNAUTHORIZED");
         assertError(new ForbiddenRequestException(), 403, "FORBIDDEN");
         assertError(new ApiException(409, "CONFLICT", "Conflito."), 409, "CONFLICT");
+        var exchange = new FakeExchange("GET", "/");
+        JsonResponse.error(exchange, 409, "CONFLICT", "Conflito.");
+        assertEquals("{\"error\":\"CONFLICT\",\"message\":\"Conflito.\"}", exchange.responseText());
         assertError(new SQLException("x", "08006"), 500, "INTERNAL_SERVER_ERROR");
         assertError(new IllegalStateException(), 500, "INTERNAL_SERVER_ERROR");
     }

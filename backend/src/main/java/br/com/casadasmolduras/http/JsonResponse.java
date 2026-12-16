@@ -4,11 +4,12 @@ import com.google.gson.Gson;
 import com.sun.net.httpserver.HttpExchange;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
 
 public final class JsonResponse {
 
     private static final Gson GSON = new Gson();
+
+    private record ErrorBody(String error, String message) {}
 
     private JsonResponse() {}
 
@@ -22,6 +23,6 @@ public final class JsonResponse {
     }
 
     public static void error(HttpExchange exchange, int status, String code, String message) throws IOException {
-        send(exchange, status, Map.of("error", code, "message", message));
+        send(exchange, status, new ErrorBody(code, message));
     }
 }
