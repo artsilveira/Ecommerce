@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.sun.net.httpserver.HttpExchange;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 public final class JsonResponse {
 
@@ -18,5 +19,9 @@ public final class JsonResponse {
         exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
         exchange.sendResponseHeaders(status, response.length);
         exchange.getResponseBody().write(response);
+    }
+
+    public static void error(HttpExchange exchange, int status, String code, String message) throws IOException {
+        send(exchange, status, Map.of("error", code, "message", message));
     }
 }
