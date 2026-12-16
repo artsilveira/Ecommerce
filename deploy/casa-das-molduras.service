@@ -1,0 +1,20 @@
+[Unit]
+Description=Casa das Molduras
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=casa
+Group=casa
+WorkingDirectory=/opt/casa-das-molduras
+EnvironmentFile=/etc/casa-das-molduras/backend.env
+ExecStart=/usr/bin/java -Xmx512m -jar /opt/casa-das-molduras/casa-das-molduras.jar
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
