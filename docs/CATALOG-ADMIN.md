@@ -38,6 +38,8 @@ Todas as rotas exigem ADMIN ativo. Alterações exigem origem permitida, cookie 
 | POST /api/admin/catalog/products/{id}/images | Acrescenta imagem ao fim: imageUrl, altText |
 | POST /api/admin/catalog/images/{id}/move-up e move-down | Troca a posição com a imagem vizinha |
 | DELETE /api/admin/catalog/images/{id} | Remove a imagem |
+| POST /api/admin/uploads/products | Recebe a foto em image/jpeg (até 900 KB, lados entre 200 e 2400 pixels), regrava como JPEG sem metadados e devolve 201 com imageUrl em /uploads/products/ |
+| GET /uploads/products/{nome}.jpg | Entrega a foto gravada, com cache longo |
 
 ## Regras
 
@@ -45,7 +47,7 @@ Todas as rotas exigem ADMIN ativo. Alterações exigem origem permitida, cookie 
 - Slug: letras minúsculas, números e hífens, até 120 (categoria) ou 180 (produto). SKU: letras maiúsculas, números e hífens, até 80, sem alteração posterior.
 - Medidas e preço positivos com até duas casas decimais. Nome até 100 ou 160 caracteres, descrição até 5000 com quebras de linha, material e acabamento até 120.
 - Estoque inicial de 0 a 1000000. Quando positivo, gera movimento INITIAL_STOCK com a chave da operação; repetição com a mesma chave e os mesmos dados retorna a variação existente sem novo lançamento.
-- Imagem: endereço https:// ou caminho do próprio site iniciado por /, até 2000 caracteres, e texto alternativo até 250. Até 12 imagens por produto; a primeira aparece no catálogo. Arquivos locais ficam em frontend/public/images.
+- Imagem: endereço https:// ou caminho do próprio site iniciado por /, até 2000 caracteres, e texto alternativo até 250. Até 12 imagens por produto; a primeira aparece no catálogo. No painel, a foto pode vir do computador ou do celular: o navegador corrige a rotação, reduz o lado maior para 1600 pixels e converte para JPEG de até 900 KB antes de enviar. Uma vez por dia o backend apaga as fotos enviadas há mais de um dia que nenhum produto usa, como as de imagens removidas.
 - Preço novo vale para novas compras; pedidos guardam os valores da compra e o checkout revalida o preço (RN07, RN08).
 - Categoria inativa retira da loja todos os seus produtos.
 

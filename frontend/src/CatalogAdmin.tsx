@@ -4,7 +4,16 @@ import type { Auth } from './auth'
 import { AccountGate } from './Checkout'
 import { currency, dimension } from './api'
 import { OrderError, orderRequest, useOrderData } from './orders'
-import { decimalText, references, requestOptions, skuFormat, slugify, validDecimal, validImageUrl } from './catalog'
+import {
+  decimalText,
+  preparePhoto,
+  references,
+  requestOptions,
+  skuFormat,
+  slugify,
+  validDecimal,
+  validImageUrl,
+} from './catalog'
 import type { CatalogCategory, CatalogProduct, CatalogProductList, CatalogVariant, VariantResult } from './catalog'
 
 type Session = NonNullable<Auth['session']>
@@ -802,8 +811,23 @@ function Images({
   onSaved: (product: CatalogProduct) => void
 }) {
   const [imageUrl, setImageUrl] = useState('')
+  const [photo, setPhoto] = useState<Blob | null>(null)
+  const [photoError, setPhotoError] = useState('')
+  const [preparing, setPreparing] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [preview, setPreview] = useState('')
   const [altText, setAltText] = useState('')
   const [busy, setBusy] = useState(false)
+  const photoInput = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (!photo) {
+      setPreview('')
+      return
+    }
+    const url = URL.createObjectURL(photo)
+    setPreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [photo])
   const [removing, setRemoving] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -824,21 +848,76 @@ function Images({
       setBusy(false)
     }
   }
+  async function choose(file: File | undefined) {
+    setPhoto(null)
+    setPhotoError('')
+    setImageUrl('')
+    if (!file) return
+    setPreparing(true)
+    try {
+      setPhoto(await preparePhoto(file))
+    } catch (error) {
+      setPhotoError(message(error))
+      if (photoInput.current) photoInput.current.value = ''
+    } finally {
+      setPreparing(false)
+    }
+  }
+  async function upload(blob: Blob) {
+    try {
+      const result = await orderRequest<{ imageUrl: string }>('/api/admin/uploads/products', {
+        method: 'POST',
+        headers: { 'Content-Type': 'image/jpeg', 'X-CSRF-Token': auth.session!.csrfToken },
+        body: blob,
+      })
+      return result.imageUrl
+    } catch (error) {
+      if (error instanceof OrderError && error.status === 0) {
+        throw new Error('Não foi possível enviar a foto. Confira a internet e tente novamente.')
+      }
+      throw error
+    }
+  }
   async function add(event: FormEvent) {
     event.preventDefault()
-    if (!validImageUrl(imageUrl)) {
+    if (busy) return
+    if (preparing) return
+    if (!photo && !imageUrl.trim()) {
+      setError('Escolha uma foto do computador ou do celular.')
+      return
+    }
+    if (!photo && !validImageUrl(imageUrl)) {
       setError('Use um endereço que comece com https:// ou um caminho do site que comece com /, sem espaços.')
       return
+    }
+    let url = imageUrl.trim()
+    if (photo) {
+      setBusy(true)
+      setSending(true)
+      setError('')
+      setNotice('')
+      try {
+        url = await upload(photo)
+      } catch (error) {
+        setError(message(error))
+        denied(auth, error)
+        return
+      } finally {
+        setBusy(false)
+        setSending(false)
+      }
     }
     if (
       await run(
         `/api/admin/catalog/products/${product.id}/images`,
-        requestOptions('POST', auth.session!.csrfToken, { imageUrl: imageUrl.trim(), altText: altText.trim() }),
-        'Imagem adicionada.',
+        requestOptions('POST', auth.session!.csrfToken, { imageUrl: url, altText: altText.trim() }),
+        'Foto adicionada.',
       )
     ) {
       setImageUrl('')
       setAltText('')
+      setPhoto(null)
+      if (photoInput.current) photoInput.current.value = ''
     }
   }
   const csrf = auth.session!.csrfToken
@@ -848,8 +927,8 @@ function Images({
         Imagens
       </h2>
       <p className="mt-3 text-sm text-stone-600">
-        A primeira imagem aparece no catálogo. Até 12 imagens por produto. Para usar um arquivo do computador, coloque-o
-        em frontend/public/images e informe /images/nome-do-arquivo.webp.
+        A primeira foto aparece no catálogo. Até 12 fotos por produto. Escolha uma foto do computador ou do celular: ela
+        é reduzida automaticamente antes de ir para o site.
       </p>
       {error && (
         <p role="alert" className="form-error mt-4">
@@ -870,7 +949,9 @@ function Images({
                 <p className="break-words text-sm font-semibold">
                   {index + 1}. {image.altText}
                 </p>
-                <p className="mt-1 break-words text-xs text-stone-600">{image.imageUrl}</p>
+                {!image.imageUrl.startsWith('/uploads/') && (
+                  <p className="mt-1 break-words text-xs text-stone-600">{image.imageUrl}</p>
+                )}
                 <div className="mt-3 flex flex-wrap gap-4">
                   <button
                     className="text-link"
@@ -939,20 +1020,33 @@ function Images({
       )}
       <form className="mt-8" onSubmit={(event) => void add(event)}>
         <fieldset disabled={busy || product.images.length >= 12} className="grid gap-4 border-0 p-0 sm:grid-cols-2">
-          <label className="filter-label">
-            Endereço da imagem
+          <div className="filter-label">
+            <label htmlFor="product-photo">Foto</label>
             <input
+              id="product-photo"
+              ref={photoInput}
               className="field"
-              required
-              maxLength={2000}
-              placeholder="/images/moldura.webp"
-              value={imageUrl}
-              onChange={(event) => setImageUrl(event.target.value)}
+              type="file"
+              accept="image/*"
+              aria-describedby={photoError ? 'photo-error' : undefined}
+              onChange={(event) => void choose(event.target.files?.[0])}
             />
-          </label>
-          <label className="filter-label">
-            Descrição da imagem
+            {preparing && (
+              <p role="status" className="text-sm text-stone-600">
+                Preparando a foto…
+              </p>
+            )}
+            {photoError && (
+              <p id="photo-error" role="alert" className="form-error">
+                {photoError}
+              </p>
+            )}
+          </div>
+          <div className="filter-label">
+            <label htmlFor="photo-description">Descrição da foto (obrigatória)</label>
             <input
+              id="photo-description"
+              aria-describedby="photo-description-help"
               className="field"
               required
               maxLength={250}
@@ -960,9 +1054,27 @@ function Images({
               value={altText}
               onChange={(event) => setAltText(event.target.value)}
             />
-          </label>
+            <p id="photo-description-help" className="text-stone-600">
+              Diga o que aparece na foto. Esse texto é lido para quem não enxerga e aparece se a foto não abrir.
+            </p>
+          </div>
+          {preview && <img className="h-32 w-32 object-cover sm:col-span-2" src={preview} alt="Foto escolhida" />}
+          <details className="text-sm sm:col-span-2">
+            <summary className="cursor-pointer text-stone-600">Usar o endereço de uma imagem da internet</summary>
+            <label className="filter-label mt-3">
+              Endereço da imagem
+              <input
+                className="field"
+                maxLength={2000}
+                placeholder="https://"
+                value={imageUrl}
+                disabled={Boolean(photo)}
+                onChange={(event) => setImageUrl(event.target.value)}
+              />
+            </label>
+          </details>
           <button className="button sm:col-span-2" type="submit">
-            {busy ? 'Salvando…' : 'Adicionar imagem'}
+            {sending ? 'Enviando foto…' : busy ? 'Salvando…' : 'Adicionar foto'}
           </button>
         </fieldset>
       </form>

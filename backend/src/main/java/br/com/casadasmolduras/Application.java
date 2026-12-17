@@ -25,11 +25,13 @@ import br.com.casadasmolduras.handler.PaymentAlertHandler;
 import br.com.casadasmolduras.handler.PaymentHandler;
 import br.com.casadasmolduras.handler.PaymentProviderHandler;
 import br.com.casadasmolduras.handler.ProductHandler;
+import br.com.casadasmolduras.handler.ProductPhotoHandler;
 import br.com.casadasmolduras.handler.ProposalHandler;
 import br.com.casadasmolduras.handler.QuoteHandler;
 import br.com.casadasmolduras.handler.RegisterHandler;
 import br.com.casadasmolduras.handler.StoreHandler;
 import br.com.casadasmolduras.handler.SupportRequestHandler;
+import br.com.casadasmolduras.handler.UploadedFileHandler;
 import br.com.casadasmolduras.http.SessionGuard;
 import br.com.casadasmolduras.mail.Mailer;
 import br.com.casadasmolduras.mail.OutboxMailer;
@@ -65,6 +67,7 @@ import br.com.casadasmolduras.service.EmailVerificationService;
 import br.com.casadasmolduras.service.MercadoPagoCheckout;
 import br.com.casadasmolduras.service.PasswordResetService;
 import br.com.casadasmolduras.service.RegistrationService;
+import br.com.casadasmolduras.storage.ProductPhotos;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -170,6 +173,9 @@ public class Application {
         server.createContext("/api/admin/payment-alerts", new PaymentAlertHandler(paymentAlerts, guard));
         server.createContext("/api/admin/inventory", new InventoryHandler(new InventoryRepository(), guard));
         server.createContext("/api/admin/catalog", new CatalogAdminHandler(new CatalogAdminRepository(), guard));
+        var photos = ProductPhotos.fromEnvironment();
+        server.createContext("/api/admin/uploads", new ProductPhotoHandler(photos, guard));
+        server.createContext("/uploads", new UploadedFileHandler(photos));
         server.createContext("/api/admin/counter-sales", new CounterSaleHandler(new CounterSaleRepository(), guard));
 
         var quotes = new QuoteRepository();
@@ -198,7 +204,7 @@ public class Application {
         var httpExecutor = Executors.newVirtualThreadPerTaskExecutor();
         server.setExecutor(httpExecutor);
         var refunds = mercadoPago == null ? null : new MercadoPagoRefunds(new MercadoPagoClient(mercadoPago));
-        var maintenance = scheduleMaintenance(orders, proposals, new RetentionRepository(), refunds);
+        var maintenance = scheduleMaintenance(orders, proposals, new RetentionRepository(), photos, refunds);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             maintenance.shutdownNow();
             server.stop(1);
@@ -265,6 +271,7 @@ public class Application {
             OrderRepository orders,
             ProposalRepository proposals,
             RetentionRepository retention,
+            ProductPhotos photos,
             MercadoPagoRefunds refunds) {
         var maintenance = Executors.newScheduledThreadPool(2, task -> {
             Thread thread = new Thread(task, "maintenance");
@@ -280,8 +287,13 @@ public class Application {
                 30,
                 TimeUnit.SECONDS);
         maintenance.scheduleWithFixedDelay(
-                () -> run(
-                        "Falha ao apagar sessões e links vencidos.", () -> retention.purgeExpired(Duration.ofDays(30))),
+                () -> {
+                    run("Falha ao apagar sessões e links vencidos.", () -> retention.purgeExpired(Duration.ofDays(30)));
+                    run(
+                            "Falha ao apagar fotos sem uso.",
+                            () -> photos.removeUnused(
+                                    retention.uploadedPhotosInUse(ProductPhotos.URL_PREFIX), Duration.ofDays(1)));
+                },
                 1,
                 24 * 60,
                 TimeUnit.MINUTES);

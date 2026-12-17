@@ -19,6 +19,7 @@
 
 # Simulated email outbox
 outbox/
+uploads/
 
 # Frontend dependencies
 node_modules/
