@@ -256,14 +256,17 @@ test('imagens validam endereço, mudam de ordem e pedem confirmação para remov
     return route.fulfill({ json: { ...product, images: [images[1], images[0]] } })
   })
   await page.goto('/#admin/catalog/product/9')
+  await page.getByLabel('Descrição da foto').fill('Parede')
+  await page.getByRole('button', { name: 'Adicionar foto' }).click()
+  await expect(page.getByRole('alert')).toContainText('Escolha uma foto')
+  await page.getByText('Usar o endereço de uma imagem da internet').click()
   await page.getByLabel('Endereço da imagem').fill('javascript:alert(1)')
-  await page.getByLabel('Descrição da imagem').fill('Parede')
-  await page.getByRole('button', { name: 'Adicionar imagem' }).click()
+  await page.getByRole('button', { name: 'Adicionar foto' }).click()
   await expect(page.getByRole('alert')).toContainText('https://')
   expect(calls).toEqual([])
   await page.getByLabel('Endereço da imagem').fill('/images/c.webp')
-  await page.getByRole('button', { name: 'Adicionar imagem' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Imagem adicionada.' })).toBeVisible()
+  await page.getByRole('button', { name: 'Adicionar foto' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Foto adicionada.' })).toBeVisible()
   await page.getByRole('button', { name: 'Descer imagem 1' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Ordem atualizada.' })).toBeVisible()
   await page.getByRole('button', { name: 'Remover imagem 1' }).click()
@@ -275,4 +278,82 @@ test('imagens validam endereço, mudam de ordem e pedem confirmação para remov
     'POST /api/admin/catalog/images/1/move-down',
     'DELETE /api/admin/catalog/images/2',
   ])
+})
+
+test('foto do computador é reduzida, enviada em JPEG e adicionada ao produto', async ({ page }) => {
+  await setup(page)
+  await page.route('**/api/admin/catalog/products/9', (route) => route.fulfill({ json: { ...product, images: [] } }))
+  const uploads: { type: string | null; csrf: string | null; jpeg: boolean }[] = []
+  await page.route('**/api/admin/uploads/products', (route) => {
+    const request = route.request()
+    const body = request.postDataBuffer()
+    uploads.push({
+      type: request.headers()['content-type'] ?? null,
+      csrf: request.headers()['x-csrf-token'] ?? null,
+      jpeg: Boolean(body && body[0] === 0xff && body[1] === 0xd8 && body[2] === 0xff),
+    })
+    return route.fulfill({ status: 201, json: { imageUrl: '/uploads/products/foto.jpg' } })
+  })
+  const added: unknown[] = []
+  await page.route('**/api/admin/catalog/products/9/images', (route) => {
+    added.push(route.request().postDataJSON())
+    return route.fulfill({
+      status: 201,
+      json: {
+        ...product,
+        images: [{ id: 5, imageUrl: '/uploads/products/foto.jpg', altText: 'Moldura na parede', displayOrder: 0 }],
+      },
+    })
+  })
+  await page.goto('/#admin/catalog/product/9')
+  const png = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 640
+    canvas.height = 480
+    const context = canvas.getContext('2d')!
+    context.fillStyle = '#8b5a2b'
+    context.fillRect(0, 0, 640, 480)
+    const blob = await new Promise<Blob>((resolve) => canvas.toBlob((value) => resolve(value!), 'image/png'))
+    return Array.from(new Uint8Array(await blob.arrayBuffer()))
+  })
+  await page.getByLabel('Foto', { exact: true }).setInputFiles({
+    name: 'moldura.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(png),
+  })
+  await expect(page.getByRole('img', { name: 'Foto escolhida' })).toBeVisible()
+  await page.getByLabel('Descrição da foto').fill('Moldura na parede')
+  await page.getByRole('button', { name: 'Adicionar foto' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Foto adicionada.' })).toBeVisible()
+  expect(uploads).toEqual([{ type: 'image/jpeg', csrf: session.csrfToken, jpeg: true }])
+  expect(added).toEqual([{ imageUrl: '/uploads/products/foto.jpg', altText: 'Moldura na parede' }])
+  await expect(page.getByRole('img', { name: 'Moldura na parede' })).toBeVisible()
+})
+
+test('foto pequena demais é recusada antes do envio', async ({ page }) => {
+  await setup(page)
+  await page.route('**/api/admin/catalog/products/9', (route) => route.fulfill({ json: { ...product, images: [] } }))
+  let uploaded = false
+  await page.route('**/api/admin/uploads/products', (route) => {
+    uploaded = true
+    return route.fulfill({ status: 201, json: { imageUrl: '/uploads/products/foto.jpg' } })
+  })
+  await page.goto('/#admin/catalog/product/9')
+  const png = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 120
+    canvas.height = 90
+    canvas.getContext('2d')!.fillRect(0, 0, 120, 90)
+    const blob = await new Promise<Blob>((resolve) => canvas.toBlob((value) => resolve(value!), 'image/png'))
+    return Array.from(new Uint8Array(await blob.arrayBuffer()))
+  })
+  await page.getByLabel('Foto', { exact: true }).setInputFiles({
+    name: 'pequena.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(png),
+  })
+  await page.getByLabel('Descrição da foto').fill('Pequena')
+  await page.getByRole('button', { name: 'Adicionar foto' }).click()
+  await expect(page.getByRole('alert')).toContainText('pequena demais')
+  expect(uploaded).toBe(false)
 })

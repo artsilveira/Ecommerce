@@ -53,6 +53,7 @@ Pensado para um servidor Linux (Ubuntu ou Debian) com JDK 25, PostgreSQL 18 e Ca
 | DB_URL | com `?sslmode=verify-full` se o banco estiver em outra máquina | Conexão com o banco cifrada |
 | PASSWORD_RESET_URL | https:// mais o domínio + `/#reset-password/` | Link enviado no email de redefinição de senha |
 | EMAIL_CONFIRMATION_URL | https:// mais o domínio + `/#confirm-email/` | Link enviado no email de confirmação do cadastro |
+| UPLOAD_DIR | /var/lib/casa-das-molduras/uploads | Pasta das fotos dos produtos enviadas pelo painel; o serviço só pode gravar em /var/lib/casa-das-molduras |
 | STORE_DEMO | false | Tira os avisos de demonstração e exige os dados do vendedor |
 | STORE_LEGAL_NAME | razão social ou nome completo de quem vende | Exigido pelo Decreto 7.962/2013 no rodapé e nas políticas |
 | STORE_DOCUMENT | CNPJ ou CPF de quem vende | Idem; o backend confere os dígitos e formata |
@@ -67,10 +68,10 @@ Segredos (senha do banco, senha de app do Gmail, chaves do Mercado Pago) ficam s
 O Caddyfile aplica a todas as respostas:
 
 - `Strict-Transport-Security`: o navegador passa a usar sempre HTTPS.
-- `Content-Security-Policy`: scripts e estilos só do próprio site, imagens do site ou de endereços HTTPS e proibição de abrir a loja dentro de outro site.
+- `Content-Security-Policy`: scripts e estilos só do próprio site, imagens do site ou de endereços HTTPS (e `blob:`, para a prévia da foto escolhida no painel) e proibição de abrir a loja dentro de outro site.
 - `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` e `Permissions-Policy`.
 
-Quando as fotos dos produtos passarem a ser servidas pelo próprio site, `img-src` pode deixar de aceitar `https:`.
+As fotos enviadas pelo painel são servidas pelo próprio site em `/uploads/products/`. Quando nenhum produto usar mais endereço de imagem de fora, `img-src` pode deixar de aceitar `https:`.
 
 ## Tempos limite
 
@@ -80,6 +81,8 @@ Quando as fotos dos produtos passarem a ser servidas pelo próprio site, `img-sr
 ## Backup
 
 O mesmo `pg_dump -Fc` usado no PC, agendado no servidor com cron uma vez por dia, mantendo os 7 últimos em outro lugar (outro disco ou armazenamento externo). Restaurar um backup num banco de teste uma vez por mês para saber que ele funciona.
+
+As fotos dos produtos ficam fora do banco, em `UPLOAD_DIR`. Copiar essa pasta junto com o backup do banco (por exemplo `tar czf fotos-AAAAMMDD.tar.gz -C /var/lib/casa-das-molduras uploads`), porque o banco só guarda o endereço de cada foto.
 
 ## Antes de publicar
 

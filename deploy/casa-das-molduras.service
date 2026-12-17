@@ -7,6 +7,7 @@ Wants=network-online.target
 User=casa
 Group=casa
 WorkingDirectory=/opt/casa-das-molduras
+StateDirectory=casa-das-molduras
 EnvironmentFile=/etc/casa-das-molduras/backend.env
 ExecStart=/usr/bin/java -Xmx512m -jar /opt/casa-das-molduras/casa-das-molduras.jar
 Restart=on-failure

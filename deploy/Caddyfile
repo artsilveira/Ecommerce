@@ -14,7 +14,7 @@
 
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
-		Content-Security-Policy "default-src 'self'; img-src 'self' https: data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		Content-Security-Policy "default-src 'self'; img-src 'self' https: data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
 		Referrer-Policy "no-referrer"
@@ -27,6 +27,10 @@
 	}
 
 	handle /api/* {
+		reverse_proxy 127.0.0.1:8080
+	}
+
+	handle /uploads/* {
 		reverse_proxy 127.0.0.1:8080
 	}
 

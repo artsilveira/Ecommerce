@@ -211,7 +211,7 @@ Cliente paga por simulação o sinal, que inicia a produção e define a previs�
 
 ## Administração do catálogo
 
-ADMIN cadastra e edita categorias, produtos, variações e imagens. Produto nasce fora do catálogo e vai à venda com ao menos uma variação ativa; nada é excluído, apenas desativado. Estoque inicial da variação gera movimento INITIAL_STOCK. Ativação local: executar [docs/CATALOG-ADMIN-GRANTS.sql](docs/CATALOG-ADMIN-GRANTS.sql) no pgAdmin como proprietário e reiniciar Application. Contrato em [docs/CATALOG-ADMIN.md](docs/CATALOG-ADMIN.md).
+ADMIN cadastra e edita categorias, produtos, variações e imagens. Produto nasce fora do catálogo e vai à venda com ao menos uma variação ativa; nada é excluído, apenas desativado. Estoque inicial da variação gera movimento INITIAL_STOCK. As fotos dos produtos podem ser enviadas do computador ou do celular; o navegador reduz a foto e o backend a grava como JPEG na pasta uploads/products do diretório de execução (ou em UPLOAD_DIR), servida em /uploads/products/. Ativação local: executar [docs/CATALOG-ADMIN-GRANTS.sql](docs/CATALOG-ADMIN-GRANTS.sql) no pgAdmin como proprietário e reiniciar Application. Contrato em [docs/CATALOG-ADMIN.md](docs/CATALOG-ADMIN.md).
 
 ## Vendas de balcão
 
