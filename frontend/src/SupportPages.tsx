@@ -16,6 +16,15 @@ const targetStatus = (request: SupportRequest) =>
 const targetName = (request: SupportRequest) =>
   request.orderId ? `Pedido #${request.orderId}` : `Encomenda #${request.customOrderId}`
 
+const refundStatus = (refund: Refund) =>
+  refund.status === 'APPROVED'
+    ? refund.provider === 'MERCADO_PAGO'
+      ? 'Concluído'
+      : 'Aprovado'
+    : refund.status === 'PENDING'
+      ? 'Em processamento'
+      : 'Recusado'
+
 export function RefundList({ refunds }: { refunds: Refund[] }) {
   if (!refunds.length) return null
   return (
@@ -28,9 +37,17 @@ export function RefundList({ refunds }: { refunds: Refund[] }) {
           <li key={refund.id} className="payment-attempt">
             <div>
               <strong className="text-sm">
-                Reembolso simulado · {refund.status === 'APPROVED' ? 'Aprovado' : 'Recusado'}
+                {refund.provider === 'MERCADO_PAGO' ? 'Estorno pelo Mercado Pago' : 'Reembolso simulado'} ·{' '}
+                {refundStatus(refund)}
               </strong>
               <p className="mt-2 whitespace-pre-wrap break-words text-xs text-stone-600">{refund.reason}</p>
+              {refund.provider === 'MERCADO_PAGO' && refund.status !== 'APPROVED' && (
+                <p className="mt-2 text-xs text-stone-600">
+                  {refund.status === 'PENDING'
+                    ? 'O valor volta pela mesma forma de pagamento assim que o Mercado Pago concluir o estorno.'
+                    : 'O estorno automático não foi aceito. A loja vai devolver o valor pelo painel do Mercado Pago.'}
+                </p>
+              )}
               <p className="mt-2 text-xs text-stone-600">
                 {orderDate(refund.createdAt)}
                 {refund.supportRequestId ? ` · Solicitação #${refund.supportRequestId}` : ''}
@@ -40,7 +57,9 @@ export function RefundList({ refunds }: { refunds: Refund[] }) {
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-xs text-stone-600">Ambiente de demonstração: nenhum valor real foi devolvido.</p>
+      {refunds.some((refund) => refund.provider !== 'MERCADO_PAGO') && (
+        <p className="mt-3 text-xs text-stone-600">Ambiente de demonstração: nenhum valor real foi devolvido.</p>
+      )}
     </section>
   )
 }

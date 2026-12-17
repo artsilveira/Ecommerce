@@ -5,8 +5,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import br.com.casadasmolduras.config.CheckoutSettings;
 import br.com.casadasmolduras.exception.ApiException;
 import br.com.casadasmolduras.model.CheckoutRequest;
+import br.com.casadasmolduras.model.OrderCancellationRequest;
 import br.com.casadasmolduras.model.OrderDetail;
 import br.com.casadasmolduras.payment.MercadoPagoApi;
+import br.com.casadasmolduras.payment.MercadoPagoException;
 import br.com.casadasmolduras.payment.UnavailablePaymentGateway;
 import br.com.casadasmolduras.service.MercadoPagoCheckout;
 import java.io.IOException;
@@ -14,8 +16,10 @@ import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.*;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,9 +46,30 @@ class MercadoPagoPaymentIntegrationTest {
     static long ana, bruno, product;
 
     static class FakeApi implements MercadoPagoApi {
-        final List<Payment> payments = new ArrayList<>();
+        final List<Payment> payments = new CopyOnWriteArrayList<>();
+        final Deque<Object> refundReplies = new ConcurrentLinkedDeque<>();
+        final List<String> refundCalls = new CopyOnWriteArrayList<>();
         PreferenceRequest preference;
         boolean down;
+
+        @Override
+        public Refund refund(String paymentId, BigDecimal amount, String idempotencyKey) throws IOException {
+            refundCalls.add("POST " + paymentId + " " + amount + " " + idempotencyKey);
+            return reply();
+        }
+
+        @Override
+        public Refund refund(String paymentId, String refundId) throws IOException {
+            refundCalls.add("GET " + paymentId + " " + refundId);
+            return reply();
+        }
+
+        private Refund reply() throws IOException {
+            Object reply = refundReplies.poll();
+            if (reply instanceof IOException exception) throw exception;
+            if (reply == null) throw new IOException("sem resposta combinada");
+            return (Refund) reply;
+        }
 
         @Override
         public String createPreference(PreferenceRequest request) throws IOException {
@@ -86,10 +111,30 @@ class MercadoPagoPaymentIntegrationTest {
                 "cedro-" + UUID.randomUUID());
     }
 
+    static final AdminOrderRepository admin = new AdminOrderRepository(orders) {
+        @Override
+        protected Connection open() throws SQLException {
+            return db.app();
+        }
+    };
+    static final MercadoPagoRefunds refunds = new MercadoPagoRefunds(api) {
+        @Override
+        protected Connection open() throws SQLException {
+            return db.app();
+        }
+    };
+
     @BeforeEach
     void reset() throws SQLException {
         api.payments.clear();
+        api.refundReplies.clear();
+        api.refundCalls.clear();
         api.down = false;
+        try (var c = db.owner();
+                var s = c.prepareStatement(
+                        "UPDATE refunds SET status='DECLINED', failure_code='teste anterior', next_attempt_at=NULL WHERE status='PENDING'")) {
+            s.execute();
+        }
         try (var c = db.owner();
                 var s = c.prepareStatement(
                         "UPDATE orders SET created_at=now()-interval '2 hours',reservation_expires_at=now()-interval '1 hour' WHERE status='PENDING_PAYMENT'")) {
@@ -231,5 +276,125 @@ class MercadoPagoPaymentIntegrationTest {
                 "PAYMENT_PROVIDER_UNAVAILABLE",
                 assertThrows(ApiException.class, () -> checkout.sync(ana, order.id()))
                         .code());
+    }
+
+    static String text(String sql, Object... args) throws SQLException {
+        try (var c = db.owner();
+                var s = c.prepareStatement(sql)) {
+            for (int i = 0; i < args.length; i++) s.setObject(i + 1, args[i]);
+            try (var r = s.executeQuery()) {
+                r.next();
+                return r.getString(1);
+            }
+        }
+    }
+
+    static void due(long refund) throws SQLException {
+        try (var c = db.owner();
+                var s = c.prepareStatement("UPDATE refunds SET next_attempt_at=now() WHERE id=?")) {
+            s.setLong(1, refund);
+            s.execute();
+        }
+    }
+
+    static long paidAndCancelled(String paymentId) throws Exception {
+        var order = buy(ana, variant(2));
+        api.payments.add(paid(paymentId, order.id(), "approved", "89.90"));
+        assertEquals("CONFIRMED", checkout.sync(ana, order.id()).status());
+        var cancelled = admin.cancel(
+                ana, order.id(), UUID.randomUUID(), new OrderCancellationRequest("CONFIRMED", "Cliente desistiu."));
+        assertEquals("CANCELLED", cancelled.detail().order().status());
+        var refund = cancelled.detail().refunds().getFirst();
+        assertEquals("PENDING", refund.status());
+        assertEquals("MERCADO_PAGO", refund.provider());
+        return refund.id();
+    }
+
+    @Test
+    void cancellationRefundStaysPendingUntilMercadoPagoApprovesIt() throws Exception {
+        long refund = paidAndCancelled("5001");
+        String payment = String.valueOf(RUN + 5001);
+        String key = text("SELECT idempotency_key::text FROM refunds WHERE id=?", refund);
+
+        api.refundReplies.add(new IOException("fora do ar"));
+        assertEquals(1, refunds.processDue());
+        assertEquals("PENDING", text("SELECT status FROM refunds WHERE id=?", refund));
+        assertEquals(1, number("SELECT attempts FROM refunds WHERE id=?", refund));
+        assertEquals("fora do ar", text("SELECT last_error FROM refunds WHERE id=?", refund));
+        assertEquals(1, number("SELECT count(*) FROM refunds WHERE id=? AND next_attempt_at > now()", refund));
+        assertEquals(0, refunds.processDue());
+
+        due(refund);
+        api.refundReplies.add(new MercadoPagoApi.Refund("777", "in_process"));
+        assertEquals(1, refunds.processDue());
+        assertEquals("PENDING", text("SELECT status FROM refunds WHERE id=?", refund));
+        assertEquals("777", text("SELECT provider_refund_id FROM refunds WHERE id=?", refund));
+
+        due(refund);
+        api.refundReplies.add(new MercadoPagoApi.Refund("777", "approved"));
+        assertEquals(1, refunds.processDue());
+        assertEquals("APPROVED", text("SELECT status FROM refunds WHERE id=?", refund));
+        assertEquals(3, number("SELECT attempts FROM refunds WHERE id=?", refund));
+        assertNull(text("SELECT next_attempt_at::text FROM refunds WHERE id=?", refund));
+        assertEquals(
+                List.of(
+                        "POST " + payment + " 89.90 " + key,
+                        "POST " + payment + " 89.90 " + key,
+                        "GET " + payment + " 777"),
+                api.refundCalls);
+        assertEquals(0, refunds.processDue());
+    }
+
+    @Test
+    void refusedRefundIsDeclinedUnlessThePaymentWasAlreadyRefunded() throws Exception {
+        long refused = paidAndCancelled("6001");
+        api.refundReplies.add(new MercadoPagoException(400, "Mercado Pago respondeu 400."));
+        assertEquals(1, refunds.processDue());
+        assertEquals("DECLINED", text("SELECT status FROM refunds WHERE id=?", refused));
+        assertEquals(
+                "Mercado Pago recusou o estorno (400)", text("SELECT failure_code FROM refunds WHERE id=?", refused));
+
+        long panel = paidAndCancelled("6002");
+        String payment = String.valueOf(RUN + 6002);
+        api.payments.removeIf(p -> p.id().equals(payment));
+        api.payments.add(new MercadoPagoApi.Payment(
+                payment, "refunded", "refunded", "pedido-0", new BigDecimal("89.90"), "BRL", "credit_card", "visa"));
+        api.refundReplies.add(new MercadoPagoException(400, "Mercado Pago respondeu 400."));
+        assertEquals(1, refunds.processDue());
+        assertEquals("APPROVED", text("SELECT status FROM refunds WHERE id=?", panel));
+
+        long rejected = paidAndCancelled("6003");
+        api.refundReplies.add(new MercadoPagoApi.Refund("888", "rejected"));
+        assertEquals(1, refunds.processDue());
+        assertEquals("DECLINED", text("SELECT status FROM refunds WHERE id=?", rejected));
+        assertEquals("888", text("SELECT provider_refund_id FROM refunds WHERE id=?", rejected));
+        assertEquals(
+                0,
+                number(
+                        "SELECT CASE WHEN has_table_privilege('ecommerce_app','public.refunds','DELETE') THEN 1 ELSE 0 END"));
+    }
+
+    @Test
+    void concurrentProcessorsCallMercadoPagoOncePerRefund() throws Exception {
+        long first = paidAndCancelled("7001");
+        long second = paidAndCancelled("7002");
+        for (int i = 0; i < 2; i++)
+            api.refundReplies.add(new MercadoPagoApi.Refund(String.valueOf(900 + i), "approved"));
+        var start = new CountDownLatch(1);
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<Integer>> futures = new ArrayList<>();
+            for (int i = 0; i < 4; i++)
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    return refunds.processDue();
+                }));
+            start.countDown();
+            int total = 0;
+            for (var future : futures) total += future.get();
+            assertEquals(2, total);
+        }
+        assertEquals(2, api.refundCalls.size());
+        assertEquals("APPROVED", text("SELECT status FROM refunds WHERE id=?", first));
+        assertEquals("APPROVED", text("SELECT status FROM refunds WHERE id=?", second));
     }
 }

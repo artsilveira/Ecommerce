@@ -5,9 +5,11 @@ export interface Refund {
   customOrderPaymentId?: number
   supportRequestId?: number
   amount: number
-  status: 'APPROVED' | 'DECLINED'
+  status: 'PENDING' | 'APPROVED' | 'DECLINED'
   reason: string
   createdAt: string
+  provider: 'SIMULATED' | 'MERCADO_PAGO'
+  failureCode?: string
 }
 export interface SupportRequest {
   id: number

@@ -84,6 +84,35 @@ public class MercadoPagoClient implements MercadoPagoApi {
     }
 
     @Override
+    public Refund refund(String paymentId, BigDecimal amount, String idempotencyKey) throws IOException {
+        JsonObject body = new JsonObject();
+        body.addProperty("amount", amount);
+        return readRefund(send(HttpRequest.newBuilder(URI.create(refunds(paymentId)))
+                .header("Content-Type", "application/json")
+                .header("X-Idempotency-Key", idempotencyKey)
+                .POST(HttpRequest.BodyPublishers.ofString(GSON.toJson(body)))));
+    }
+
+    @Override
+    public Refund refund(String paymentId, String refundId) throws IOException {
+        return readRefund(send(HttpRequest.newBuilder(
+                        URI.create(refunds(paymentId) + "/" + URLEncoder.encode(refundId, StandardCharsets.UTF_8)))
+                .GET()));
+    }
+
+    private String refunds(String paymentId) {
+        return settings.apiUrl() + "/v1/payments/" + URLEncoder.encode(paymentId, StandardCharsets.UTF_8) + "/refunds";
+    }
+
+    private static Refund readRefund(JsonObject json) throws IOException {
+        String id = text(json, "id");
+        String status = text(json, "status");
+        if (id == null || !id.matches("[0-9]{1,30}") || status == null)
+            throw new IOException("Resposta de estorno inválida.");
+        return new Refund(id, status);
+    }
+
+    @Override
     public Payment payment(String id) throws IOException {
         return read(send(HttpRequest.newBuilder(
                         URI.create(settings.apiUrl() + "/v1/payments/" + URLEncoder.encode(id, StandardCharsets.UTF_8)))
@@ -120,8 +149,10 @@ public class MercadoPagoClient implements MercadoPagoApi {
             throw new IOException("Consulta ao Mercado Pago interrompida.", exception);
         }
         if (response.statusCode() / 100 != 2)
-            throw new IOException("Mercado Pago respondeu " + response.statusCode() + " em "
-                    + request.uri().getPath() + ".");
+            throw new MercadoPagoException(
+                    response.statusCode(),
+                    "Mercado Pago respondeu " + response.statusCode() + " em "
+                            + request.uri().getPath() + ".");
         try {
             JsonElement json = GSON.fromJson(response.body(), JsonElement.class);
             if (json == null || !json.isJsonObject()) throw new IOException("Resposta do Mercado Pago inválida.");

@@ -18,7 +18,13 @@ public interface MercadoPagoApi {
             String paymentType,
             String paymentMethod) {}
 
+    record Refund(String id, String status) {}
+
     String createPreference(PreferenceRequest request) throws IOException;
+
+    Refund refund(String paymentId, BigDecimal amount, String idempotencyKey) throws IOException;
+
+    Refund refund(String paymentId, String refundId) throws IOException;
 
     Payment payment(String id) throws IOException;
 
