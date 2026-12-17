@@ -44,7 +44,7 @@ public class SessionRepository {
     public Optional<RegisteredUser> findActiveUser(String tokenHash, Duration adminIdle, Duration customerIdle)
             throws SQLException {
         String sql = """
-            SELECT u.id, u.name, u.email, u.role,
+            SELECT u.id, u.name, u.email, u.role, u.email_verified_at IS NOT NULL AS verified,
                    s.last_seen_at < CURRENT_TIMESTAMP - interval '1 minute' AS stale
             FROM public.sessions AS s
             JOIN public.users AS u ON u.id = s.user_id
@@ -68,7 +68,8 @@ public class SessionRepository {
                             result.getLong("id"),
                             result.getString("name"),
                             result.getString("email"),
-                            result.getString("role"));
+                            result.getString("role"),
+                            result.getBoolean("verified"));
                     stale = result.getBoolean("stale");
                 }
             }

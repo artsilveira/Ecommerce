@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { currency, dimension, useApi } from './api'
 import type { Auth } from './auth'
+import { EmailNotice } from './EmailConfirmation'
+import { useStoreInfo } from './store'
 import type { Cart } from './cart'
 import { clearConfirmationKey, confirmationKey, OrderError, orderRequest, postOptions } from './orders'
 import type { CheckoutRequest, DeliveryOptions, Order, Review } from './orders'
@@ -43,6 +45,7 @@ export function AccountGate({ auth, checkout = false }: { auth: Auth; checkout?:
 }
 
 export default function Checkout({ auth, cart }: { auth: Auth; cart: Cart }) {
+  const store = useStoreInfo()
   const [recipientName, setRecipientName] = useState(auth.session?.user.name ?? '')
   const [method, setMethod] = useState<'PICKUP' | 'DELIVERY'>('PICKUP')
   const [zone, setZone] = useState<'CENTRAL' | 'NEIGHBORHOODS'>('CENTRAL')
@@ -152,7 +155,9 @@ export default function Checkout({ auth, cart }: { auth: Auth; cart: Cart }) {
       <h1 ref={title} tabIndex={-1} className="display-title mt-3 text-4xl">
         Revisar pedido
       </h1>
-      <p className="mt-4 text-sm text-stone-600">Ambiente de demonstração. Nenhuma cobrança real será realizada.</p>
+      {store.data?.demo && (
+        <p className="mt-4 text-sm text-stone-600">Ambiente de demonstração. Nenhuma cobrança real será realizada.</p>
+      )}
       {error && (
         <p role="alert" className="form-error mt-6">
           {error}
@@ -160,6 +165,8 @@ export default function Checkout({ auth, cart }: { auth: Auth; cart: Cart }) {
       )}
       {auth.status !== 'authenticated' ? (
         <AccountGate auth={auth} checkout />
+      ) : auth.session.user.emailVerified === false ? (
+        <EmailNotice auth={auth} action="fechar o pedido" />
       ) : cart.items.length === 0 ? (
         <section className="notice mt-8">
           <p>Adicione uma peça ao carrinho para continuar.</p>

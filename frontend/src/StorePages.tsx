@@ -375,9 +375,9 @@ export function Privacy() {
           <h2>Para que usamos</h2>
           <p>
             Para criar e manter sua conta, preparar, entregar e acompanhar pedidos e encomendas, processar pagamentos e
-            estornos, responder ao atendimento, enviar emails sobre a sua conta (como a recuperação de senha), proteger
-            o site contra fraudes e cumprir obrigações legais e fiscais. Não usamos seus dados para publicidade e não os
-            vendemos.
+            estornos, responder ao atendimento, enviar emails sobre a sua conta (como a confirmação do email e a
+            recuperação de senha), proteger o site contra fraudes e cumprir obrigações legais e fiscais. Não usamos seus
+            dados para publicidade e não os vendemos.
           </p>
           <h2>Com quem compartilhamos</h2>
           <ul>

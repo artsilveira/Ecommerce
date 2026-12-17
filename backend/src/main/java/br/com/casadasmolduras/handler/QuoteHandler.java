@@ -38,7 +38,8 @@ public class QuoteHandler extends ApiHandler {
     @Override
     protected void dispatch(HttpExchange exchange) throws IOException, SQLException {
         boolean mutation = exchange.getRequestMethod().equals("POST");
-        long actor = (admin ? guard.requireAdmin(exchange, mutation) : guard.requireUser(exchange, mutation)).id();
+        var user = admin ? guard.requireAdmin(exchange, mutation) : guard.requireUser(exchange, mutation);
+        long actor = user.id();
         String path = exchange.getRequestURI().getPath();
         if (path.equals(root)) {
             if (exchange.getRequestMethod().equals("GET")) {
@@ -58,6 +59,7 @@ public class QuoteHandler extends ApiHandler {
             }
             Methods.require(exchange, "GET", "POST");
             noQuery(exchange);
+            user.requireVerifiedEmail();
             var result = quotes.create(actor, Idempotency.key(exchange), parse(exchange));
             JsonResponse.send(exchange, result.replayed() ? 200 : 201, result);
             return;

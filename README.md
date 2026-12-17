@@ -9,6 +9,7 @@ Ecommerce de molduras, quadros e espelhos com backend Java sem framework web, pe
 - POST /api/auth/register com validação e hashing Argon2id.
 - Login, usuário autenticado e logout com sessão PostgreSQL, cookie HttpOnly e CSRF.
 - Recuperação de senha por link de uso único enviado por email (SMTP real, como Gmail, ou arquivo local).
+- Confirmação do email no cadastro: sem confirmar, a conta não fecha pedido nem pede orçamento.
 - Modelo e repositório de categorias ativas.
 - Servidor HTTP local com GET /health, que responde OK quando o banco está acessível e 503 quando não está.
 - GET /api/categories com categorias ativas em JSON e tratamento de erros HTTP.
@@ -159,6 +160,10 @@ Configuração, contrato de erros, proteção de origem, atributos de cookie e t
 
 Na tela de login, Esqueci minha senha envia um link válido por 30 minutos e de uso único. A resposta é sempre a mesma, exista ou não a conta, e há limite de três pedidos por hora. Por padrão o email vira um arquivo .eml na pasta outbox/ do diretório de execução; com MAIL_TRANSPORT=smtp é enviado de verdade, por exemplo pelo Gmail com senha de app, conforme [docs/EMAIL.md](docs/EMAIL.md). Ao salvar a nova senha, todas as sessões da conta são encerradas. Ativação local: executar [docs/PASSWORD-RESET-SETUP.sql](docs/PASSWORD-RESET-SETUP.sql) no pgAdmin como proprietário e reiniciar Application. Contrato em [docs/PASSWORD-RESET.md](docs/PASSWORD-RESET.md).
 
+
+## Confirmação de email
+
+Ao se cadastrar, a pessoa recebe um link válido por 48 horas. Até confirmar, entra na conta normalmente mas não fecha pedido nem pede orçamento, e Minha conta mostra o botão Reenviar link. Contas antigas ficam confirmadas pelo script [db/008-confirmacao-de-email.sql](db/008-confirmacao-de-email.sql). Contrato em [docs/EMAIL-CONFIRMATION.md](docs/EMAIL-CONFIRMATION.md).
 ## Limites de tentativas e limpeza
 
 Login aceita 30 requisições por endereço a cada 15 minutos e bloqueia o email por 15 minutos depois de 10 senhas erradas; um login correto zera a contagem. Cadastro aceita 10 requisições por endereço por hora e redefinição de senha, 10 a cada 15 minutos. O excesso responde 429 TOO_MANY_ATTEMPTS com Retry-After. No máximo 8 cálculos de senha rodam ao mesmo tempo; quando todos estão ocupados por mais de 5 segundos, a resposta é 503 SERVER_BUSY. Os contadores ficam em memória e recomeçam quando Application reinicia. Atrás de um proxy reverso que acrescenta X-Forwarded-For, defina TRUST_PROXY=true para contar pelo endereço do cliente.
