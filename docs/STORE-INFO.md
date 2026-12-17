@@ -30,7 +30,7 @@ Cada chave pode ser substituída por variável de ambiente com o nome em maiúsc
 
 Contato sem link configurado não vira link: telefone sem store.phone_url aparece só como texto, e WhatsApp, Instagram e mapa só aparecem quando têm endereço. Os links de demonstração ficam vazios para não apontar para contas reais.
 
-A Application não inicia se a configuração for inválida: nome ausente, email ou telefone em formato inválido, link fora do domínio esperado, pergunta sem resposta ou CPF/CNPJ com dígitos errados. Com store.demo=false, razão social, documento, endereço e email são obrigatórios. Com store.demo=true, a Application só inicia com APP_HOST e APP_ORIGIN locais, para a loja não ir ao ar com dados de demonstração.
+A Application não inicia se a configuração for inválida: nome ausente, email ou telefone em formato inválido, link fora do domínio esperado, pergunta sem resposta ou CPF/CNPJ com dígitos errados. Com store.demo=false, razão social, documento, endereço e email são obrigatórios, e endereço, email, telefone, horário e links só vêm das variáveis de ambiente: os valores de demonstração do arquivo são ignorados. Com store.demo=true, a Application só inicia com APP_HOST e APP_ORIGIN locais, para a loja não ir ao ar com dados de demonstração.
 
 ## API
 

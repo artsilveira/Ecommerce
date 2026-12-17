@@ -97,21 +97,25 @@ public record StoreSettings(
             if (question == null && answer == null) break;
             faq.add(new Faq(question, answer));
         }
+        boolean demo = demo(value.apply("store.demo"));
+        Function<String, String> contact = demo
+                ? value
+                : key -> environment.apply(key.toUpperCase(Locale.ROOT).replace('.', '_'));
         return new StoreSettings(
                 value.apply("store.name"),
                 value.apply("store.legal_name"),
                 value.apply("store.document"),
-                demo(value.apply("store.demo")),
+                demo,
                 value.apply("store.tagline"),
                 value.apply("store.description"),
-                value.apply("store.email"),
-                value.apply("store.address"),
-                value.apply("store.phone"),
-                value.apply("store.phone_url"),
-                value.apply("store.whatsapp_url"),
-                value.apply("store.instagram_url"),
-                value.apply("store.map_url"),
-                value.apply("store.hours"),
+                contact.apply("store.email"),
+                contact.apply("store.address"),
+                contact.apply("store.phone"),
+                contact.apply("store.phone_url"),
+                contact.apply("store.whatsapp_url"),
+                contact.apply("store.instagram_url"),
+                contact.apply("store.map_url"),
+                contact.apply("store.hours"),
                 faq);
     }
 

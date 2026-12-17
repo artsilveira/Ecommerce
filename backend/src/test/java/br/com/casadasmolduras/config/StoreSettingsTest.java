@@ -2,6 +2,7 @@ package br.com.casadasmolduras.config;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -80,16 +81,35 @@ class StoreSettingsTest {
         assertThrows(IllegalArgumentException.class, () -> StoreSettings.load(Map.of("STORE_DOCUMENT", document)::get));
     }
 
+    static final Map<String, String> REAL_STORE = Map.of(
+            "STORE_DEMO", "false",
+            "STORE_LEGAL_NAME", "Molduras Exemplo Ltda",
+            "STORE_DOCUMENT", "11222333000181",
+            "STORE_ADDRESS", "Rua Exemplo, 10, Centro",
+            "STORE_EMAIL", "contato@loja.test");
+
     @Test
     void realStoreNeedsSellerIdentity() {
         assertThrows(IllegalArgumentException.class, () -> StoreSettings.load(Map.of("STORE_DEMO", "false")::get));
         assertThrows(IllegalArgumentException.class, () -> StoreSettings.load(Map.of("STORE_DEMO", "sim")::get));
-        StoreSettings settings = StoreSettings.load(Map.of(
-                "STORE_DEMO", "false",
-                "STORE_LEGAL_NAME", "Molduras Exemplo Ltda",
-                "STORE_DOCUMENT", "11222333000181")::get);
+        StoreSettings settings = StoreSettings.load(REAL_STORE::get);
         assertFalse(settings.demo());
         assertEquals("Molduras Exemplo Ltda", settings.legalName());
+        assertEquals("Rua Exemplo, 10, Centro", settings.address());
+    }
+
+    @Test
+    void realStoreNeverShowsDemoContacts() {
+        for (String missing : new String[] {"STORE_ADDRESS", "STORE_EMAIL"}) {
+            Map<String, String> environment = new HashMap<>(REAL_STORE);
+            environment.remove(missing);
+            assertThrows(IllegalArgumentException.class, () -> StoreSettings.load(environment::get));
+        }
+        StoreSettings settings = StoreSettings.load(REAL_STORE::get);
+        assertNull(settings.phone());
+        assertNull(settings.hours());
+        assertEquals("Seus momentos, nossa arte.", settings.tagline());
+        assertEquals(9, settings.faq().size());
     }
 
     @Test
@@ -103,10 +123,7 @@ class StoreSettingsTest {
                 () -> demo.requirePublishable(new ServerSettings("127.0.0.1", 8080), published));
         assertThrows(
                 IllegalStateException.class, () -> demo.requirePublishable(new ServerSettings("0.0.0.0", 8080), local));
-        StoreSettings real = StoreSettings.load(Map.of(
-                "STORE_DEMO", "false",
-                "STORE_LEGAL_NAME", "Molduras Exemplo Ltda",
-                "STORE_DOCUMENT", "52998224725")::get);
+        StoreSettings real = StoreSettings.load(REAL_STORE::get);
         real.requirePublishable(new ServerSettings("127.0.0.1", 8080), published);
     }
 }
