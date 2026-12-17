@@ -255,6 +255,61 @@ test('admin cancela pedido pago antes da preparação e cliente vê o reembolso'
   await expect(page.getByRole('link', { name: /Abrir solicitação/ })).toHaveCount(0)
 })
 
+test('estorno pelo Mercado Pago aparece em processamento para a loja e para o cliente', async ({ page }) => {
+  await setup(page, 'ADMIN')
+  const pending = {
+    ...refund,
+    supportRequestId: undefined,
+    reason: 'Cliente desistiu.',
+    status: 'PENDING',
+    provider: 'MERCADO_PAGO',
+  }
+  const detail = {
+    order: { ...order, status: 'CONFIRMED' },
+    customer,
+    history: [],
+    allowedTransitions: ['PREPARING'],
+    refunds: [],
+  }
+  await page.route('**/api/admin/orders/9', (route) => route.fulfill({ json: detail }))
+  await page.route('**/api/admin/orders/9/cancellation', (route) =>
+    route.fulfill({
+      status: 201,
+      json: {
+        detail: {
+          ...detail,
+          order: { ...detail.order, status: 'CANCELLED' },
+          allowedTransitions: [],
+          refunds: [pending],
+        },
+        replayed: false,
+      },
+    }),
+  )
+  await page.goto('/#admin/order/9')
+  await expect(page.getByText('Pagamentos feitos pelo Mercado Pago são estornados automaticamente.')).toBeVisible()
+  await page.getByLabel('Motivo do cancelamento').fill('Cliente desistiu.')
+  await page.getByRole('button', { name: 'Cancelar e reembolsar' }).click()
+  await expect(page.getByText('Pedido cancelado. O estorno pelo Mercado Pago está em processamento.')).toBeVisible()
+  await expect(page.getByText('Estorno pelo Mercado Pago · Em processamento')).toBeVisible()
+  await expect(page.getByText('Ambiente de demonstração: nenhum valor real foi devolvido.')).toHaveCount(0)
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await setup(page)
+  await page.route('**/api/orders/9', (route) => route.fulfill({ json: { ...order, status: 'CANCELLED' } }))
+  await page.route('**/api/orders/9/refunds', (route) =>
+    route.fulfill({
+      json: [{ ...pending, status: 'DECLINED', failureCode: 'Mercado Pago recusou o estorno (400)' }],
+    }),
+  )
+  await page.goto('/#order/9')
+  await expect(page.getByText(/^Pedido cancelado pela loja. O valor é devolvido pelo Mercado Pago/)).toBeVisible()
+  await expect(page.getByText('Estorno pelo Mercado Pago · Recusado')).toBeVisible()
+  await expect(
+    page.getByText('A loja vai devolver o valor pelo painel do Mercado Pago.', { exact: false }),
+  ).toBeVisible()
+  await expect(page.getByText('Mercado Pago recusou o estorno (400)')).toHaveCount(0)
+})
+
 test('cliente cancela encomenda antes do sinal com confirmação', async ({ page }) => {
   await setup(page)
   let calls = 0

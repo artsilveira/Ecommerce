@@ -510,6 +510,16 @@ class CustomOrderRepositoryIntegrationTest {
         }
 
         @Override
+        public Refund refund(String paymentId, BigDecimal amount, String idempotencyKey) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Refund refund(String paymentId, String refundId) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public Payment payment(String id) {
             return payments.stream().filter(p -> p.id().equals(id)).findFirst().orElseThrow();
         }

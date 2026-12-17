@@ -194,8 +194,8 @@ function CancelPaidOrder({
         Cancelar pedido pago
       </h2>
       <p className="mt-4 text-sm leading-relaxed text-stone-600">
-        Disponível antes da preparação. Registra o reembolso simulado de {currency(detail.order.total)}, devolve as
-        peças ao estoque e grava o motivo no histórico.
+        Disponível antes da preparação. Devolve {currency(detail.order.total)} ao cliente, devolve as peças ao estoque e
+        grava o motivo no histórico. Pagamentos feitos pelo Mercado Pago são estornados automaticamente.
       </p>
       {error && (
         <p role="alert" className="form-error mt-5">
@@ -434,7 +434,13 @@ function AdminDetails({ auth, id }: { auth: Auth; id: string }) {
           onChanged={(next) => {
             resource.replace(next)
             setError('')
-            setNotice(next.order.status === 'CANCELLED' ? 'Pedido cancelado com reembolso simulado.' : '')
+            setNotice(
+              next.order.status !== 'CANCELLED'
+                ? ''
+                : next.refunds?.some((refund) => refund.provider === 'MERCADO_PAGO')
+                  ? 'Pedido cancelado. O estorno pelo Mercado Pago está em processamento.'
+                  : 'Pedido cancelado com reembolso simulado.',
+            )
           }}
         />
       )}

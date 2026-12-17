@@ -23,6 +23,7 @@ class MercadoPagoClientTest {
     final List<String> requests = new ArrayList<>();
     volatile String lastBody;
     volatile String lastAuthorization;
+    volatile String lastIdempotency;
     volatile int status = 200;
     volatile String response = "{}";
 
@@ -33,6 +34,7 @@ class MercadoPagoClientTest {
             try (exchange) {
                 requests.add(exchange.getRequestMethod() + " " + exchange.getRequestURI());
                 lastAuthorization = exchange.getRequestHeaders().getFirst("Authorization");
+                lastIdempotency = exchange.getRequestHeaders().getFirst("X-Idempotency-Key");
                 lastBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
                 byte[] bytes = response.getBytes(StandardCharsets.UTF_8);
                 exchange.sendResponseHeaders(status, bytes.length);
@@ -144,5 +146,40 @@ class MercadoPagoClientTest {
                                 BigDecimal.ONE,
                                 Instant.now(),
                                 "http://127.0.0.1:5173/pagamento/1")));
+    }
+
+    @Test
+    void refundSendsAmountAndOwnIdempotencyKeyAndReadsStatus() throws IOException {
+        response = "{\"id\":5551,\"payment_id\":123,\"amount\":89.9,\"status\":\"approved\"}";
+        var refund = client("http://127.0.0.1:5173")
+                .refund("123", new BigDecimal("89.90"), "3f2504e0-4f89-41d3-9a0c-0305e82c3301");
+        assertEquals(new MercadoPagoApi.Refund("5551", "approved"), refund);
+        assertEquals("POST /v1/payments/123/refunds", requests.getFirst());
+        assertEquals("3f2504e0-4f89-41d3-9a0c-0305e82c3301", lastIdempotency);
+        assertEquals(
+                new BigDecimal("89.90"),
+                JsonParser.parseString(lastBody).getAsJsonObject().get("amount").getAsBigDecimal());
+        assertEquals("Bearer TEST-token", lastAuthorization);
+
+        response = "{\"id\":5551,\"status\":\"in_process\"}";
+        assertEquals(
+                new MercadoPagoApi.Refund("5551", "in_process"),
+                client("http://127.0.0.1:5173").refund("123", "5551"));
+        assertEquals("GET /v1/payments/123/refunds/5551", requests.get(1));
+
+        status = 400;
+        response = "{\"message\":\"Invalid payment status to refund\"}";
+        var refused = assertThrows(
+                MercadoPagoException.class,
+                () -> client("http://127.0.0.1:5173").refund("123", BigDecimal.ONE, "chave"));
+        assertTrue(refused.refused());
+        status = 503;
+        var unavailable = assertThrows(
+                MercadoPagoException.class,
+                () -> client("http://127.0.0.1:5173").refund("123", BigDecimal.ONE, "chave"));
+        assertFalse(unavailable.refused());
+        status = 200;
+        response = "{\"status\":\"approved\"}";
+        assertThrows(IOException.class, () -> client("http://127.0.0.1:5173").refund("123", "5551"));
     }
 }

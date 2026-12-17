@@ -49,7 +49,9 @@ final class Refunds {
                 result.getBigDecimal("amount"),
                 result.getString("status"),
                 result.getString("reason"),
-                result.getObject("created_at", OffsetDateTime.class).toInstant().toString());
+                result.getObject("created_at", OffsetDateTime.class).toInstant().toString(),
+                result.getString("provider"),
+                result.getString("failure_code"));
     }
 
     static BigDecimal paidOrder(Connection connection, long orderId) throws SQLException {
@@ -94,33 +96,23 @@ final class Refunds {
             String hash,
             boolean restock)
             throws SQLException {
-        List<long[]> pending = new ArrayList<>();
-        List<BigDecimal> amounts = new ArrayList<>();
-        try (PreparedStatement statement = connection.prepareStatement("""
-            SELECT p.id, p.amount FROM public.payment_attempts p
+        List<Refundable> pending = refundable(connection, """
+            SELECT p.id, p.amount, p.provider FROM public.payment_attempts p
             WHERE p.order_id = ? AND p.status = 'APPROVED'
-              AND NOT EXISTS (SELECT 1 FROM public.refunds r WHERE r.payment_attempt_id = p.id AND r.status = 'APPROVED')
+              AND NOT EXISTS (SELECT 1 FROM public.refunds r WHERE r.payment_attempt_id = p.id AND r.status IN ('PENDING', 'APPROVED'))
             ORDER BY p.id
-            """)) {
-            statement.setLong(1, orderId);
-            try (ResultSet result = statement.executeQuery()) {
-                while (result.next()) {
-                    pending.add(new long[] {result.getLong("id")});
-                    amounts.add(result.getBigDecimal("amount"));
-                }
-            }
-        }
+            """, orderId);
         if (pending.isEmpty()) throw nothingToRefund();
-        for (int index = 0; index < pending.size(); index++)
+        for (Refundable payment : pending)
             insert(
                     connection,
-                    pending.get(index)[0],
+                    payment.id(),
                     null,
                     supportRequestId,
-                    amounts.get(index),
+                    payment,
                     actorId,
                     reason,
-                    derived(key, "payment:" + pending.get(index)[0]),
+                    derived(key, "payment:" + payment.id()),
                     hash);
         if (restock) {
             List<long[]> items = new ArrayList<>();
@@ -179,33 +171,23 @@ final class Refunds {
             String reason,
             String hash)
             throws SQLException {
-        List<Long> ids = new ArrayList<>();
-        List<BigDecimal> amounts = new ArrayList<>();
-        try (PreparedStatement statement = connection.prepareStatement("""
-            SELECT p.id, p.amount FROM public.custom_order_payments p
+        List<Refundable> pending = refundable(connection, """
+            SELECT p.id, p.amount, p.provider FROM public.custom_order_payments p
             WHERE p.custom_order_id = ? AND p.status = 'APPROVED'
-              AND NOT EXISTS (SELECT 1 FROM public.refunds r WHERE r.custom_order_payment_id = p.id AND r.status = 'APPROVED')
+              AND NOT EXISTS (SELECT 1 FROM public.refunds r WHERE r.custom_order_payment_id = p.id AND r.status IN ('PENDING', 'APPROVED'))
             ORDER BY p.id
-            """)) {
-            statement.setLong(1, customOrderId);
-            try (ResultSet result = statement.executeQuery()) {
-                while (result.next()) {
-                    ids.add(result.getLong("id"));
-                    amounts.add(result.getBigDecimal("amount"));
-                }
-            }
-        }
-        if (ids.isEmpty()) throw nothingToRefund();
-        for (int index = 0; index < ids.size(); index++)
+            """, customOrderId);
+        if (pending.isEmpty()) throw nothingToRefund();
+        for (Refundable payment : pending)
             insert(
                     connection,
                     null,
-                    ids.get(index),
+                    payment.id(),
                     supportRequestId,
-                    amounts.get(index),
+                    payment,
                     actorId,
                     reason,
-                    derived(key, "custom-payment:" + ids.get(index)),
+                    derived(key, "custom-payment:" + payment.id()),
                     hash);
         if (!currentStatus.equals("COMPLETED")) {
             try (PreparedStatement statement = connection.prepareStatement(
@@ -226,29 +208,48 @@ final class Refunds {
         }
     }
 
+    private record Refundable(long id, BigDecimal amount, String provider) {}
+
+    private static List<Refundable> refundable(Connection connection, String sql, long id) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, id);
+            List<Refundable> payments = new ArrayList<>();
+            try (ResultSet result = statement.executeQuery()) {
+                while (result.next())
+                    payments.add(new Refundable(
+                            result.getLong("id"), result.getBigDecimal("amount"), result.getString("provider")));
+            }
+            return payments;
+        }
+    }
+
     private static void insert(
             Connection connection,
             Long paymentAttemptId,
             Long customOrderPaymentId,
             Long supportRequestId,
-            BigDecimal amount,
+            Refundable payment,
             long actorId,
             String reason,
             UUID key,
             String hash)
             throws SQLException {
+        boolean provider = payment.provider().equals("MERCADO_PAGO");
         try (PreparedStatement statement = connection.prepareStatement("""
-            INSERT INTO public.refunds (payment_attempt_id, custom_order_payment_id, support_request_id, amount, status, failure_code, performed_by, reason, idempotency_key, request_hash)
-            VALUES (?, ?, ?, ?, 'APPROVED', NULL, ?, ?, ?, ?)
+            INSERT INTO public.refunds (payment_attempt_id, custom_order_payment_id, support_request_id, amount, status, failure_code, performed_by, reason, idempotency_key, request_hash, provider, next_attempt_at)
+            VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, CASE WHEN ? THEN statement_timestamp() END)
             """)) {
             statement.setObject(1, paymentAttemptId, Types.BIGINT);
             statement.setObject(2, customOrderPaymentId, Types.BIGINT);
             statement.setObject(3, supportRequestId, Types.BIGINT);
-            statement.setBigDecimal(4, amount);
-            statement.setLong(5, actorId);
-            statement.setString(6, reason);
-            statement.setObject(7, key);
-            statement.setString(8, hash);
+            statement.setBigDecimal(4, payment.amount());
+            statement.setString(5, provider ? "PENDING" : "APPROVED");
+            statement.setLong(6, actorId);
+            statement.setString(7, reason);
+            statement.setObject(8, key);
+            statement.setString(9, hash);
+            statement.setString(10, payment.provider());
+            statement.setBoolean(11, provider);
             statement.executeUpdate();
         }
     }

@@ -42,6 +42,7 @@ import br.com.casadasmolduras.repository.CounterSaleRepository;
 import br.com.casadasmolduras.repository.CustomOrderPaymentRepository;
 import br.com.casadasmolduras.repository.CustomOrderRepository;
 import br.com.casadasmolduras.repository.InventoryRepository;
+import br.com.casadasmolduras.repository.MercadoPagoRefunds;
 import br.com.casadasmolduras.repository.OrderRepository;
 import br.com.casadasmolduras.repository.PasswordResetRepository;
 import br.com.casadasmolduras.repository.PaymentRepository;
@@ -176,7 +177,8 @@ public class Application {
 
         var httpExecutor = Executors.newVirtualThreadPerTaskExecutor();
         server.setExecutor(httpExecutor);
-        var maintenance = scheduleMaintenance(orders, proposals, new RetentionRepository());
+        var refunds = mercadoPago == null ? null : new MercadoPagoRefunds(new MercadoPagoClient(mercadoPago));
+        var maintenance = scheduleMaintenance(orders, proposals, new RetentionRepository(), refunds);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             maintenance.shutdownNow();
             server.stop(1);
@@ -237,8 +239,11 @@ public class Application {
     }
 
     private static ScheduledExecutorService scheduleMaintenance(
-            OrderRepository orders, ProposalRepository proposals, RetentionRepository retention) {
-        var maintenance = Executors.newSingleThreadScheduledExecutor(task -> {
+            OrderRepository orders,
+            ProposalRepository proposals,
+            RetentionRepository retention,
+            MercadoPagoRefunds refunds) {
+        var maintenance = Executors.newScheduledThreadPool(2, task -> {
             Thread thread = new Thread(task, "maintenance");
             thread.setDaemon(true);
             return thread;
@@ -257,6 +262,12 @@ public class Application {
                 1,
                 24 * 60,
                 TimeUnit.MINUTES);
+        if (refunds != null)
+            maintenance.scheduleWithFixedDelay(
+                    () -> run("Falha ao processar estornos do Mercado Pago.", refunds::processDue),
+                    5,
+                    15,
+                    TimeUnit.SECONDS);
         return maintenance;
     }
 

@@ -4,7 +4,7 @@ Com PAYMENT_MODE=MERCADO_PAGO o cliente paga os pedidos da loja e o sinal e o sa
 
 Boleto fica de fora (excluded_payment_types ticket e atm), porque leva dias e a reserva dura minutos. A preferência expira junto com a reserva do pedido.
 
-Cancelamento pela loja com reembolso continua registrando o reembolso só no sistema; o estorno no Mercado Pago é feito no painel dele.
+Reembolso de um pagamento feito pelo Mercado Pago (cancelamento pela loja ou decisão de uma solicitação de atendimento) vira estorno automático; ver Estornos abaixo.
 
 ## Variáveis
 
@@ -43,15 +43,33 @@ As duas exigem sessão, CSRF e corpo vazio; encomenda de outro cliente recebe 40
 
 Cada pagamento vira no máximo uma linha em custom_order_payments (provider MERCADO_PAGO, provider_payment_id único). O sinal aprovado inicia a produção e o saldo aprovado libera a encomenda, na mesma transação e com o mesmo histórico do pagamento simulado. O pagamento não é registrado, e o log mostra um erro para estorno manual, quando o valor é diferente da parcela ou quando a encomenda não está mais aguardando aquela parcela (cancelada, ou parcela já paga por outro pagamento).
 
+## Estornos
+
+O cancelamento grava o reembolso como PENDING na mesma transação que cancela o pedido ou a encomenda (e devolve as peças ao estoque, quando é o caso). O reembolso só passa a APPROVED quando o Mercado Pago confirma o estorno; uma falha na API nunca marca o reembolso como feito.
+
+A cada 15 segundos o backend pega os reembolsos pendentes que já podem ser tentados, um por vez com SELECT ... FOR UPDATE SKIP LOCKED, e chama POST /v1/payments/{id}/refunds com o valor e X-Idempotency-Key igual à chave do reembolso. Repetir a chamada com a mesma chave não estorna duas vezes.
+
+| Resposta do Mercado Pago | Resultado |
+| --- | --- |
+| approved | APPROVED, com o número do estorno |
+| in_process ou authorized | Continua PENDING; a próxima tentativa consulta o estorno pelo número |
+| rejected ou cancelled | DECLINED |
+| Erro 400, 404, 409 ou 422 | Consulta o pagamento: se já está refunded (estorno feito no painel), APPROVED; senão DECLINED |
+| Falha de rede, 401, 429 ou 5xx | Continua PENDING, com o erro em last_error |
+
+Cada nova tentativa espera o dobro da anterior, começando em 1 minuto e parando em 6 horas. DECLINED deixa um erro no log com o número do pagamento: nesse caso o estorno é feito pelo painel do Mercado Pago. Cliente e loja veem o reembolso como Em processamento, Concluído ou Recusado.
+
+Os estornos só rodam com PAYMENT_MODE=MERCADO_PAGO. Pagamentos simulados continuam com reembolso simulado, aprovado na hora.
+
 GET /api/payments/settings informa ao site qual modo está ativo ({"provider":"MERCADO_PAGO"} ou SIMULATED).
 
 ## Banco
 
-db/004-pagamento-mercado-pago.sql adiciona provider e provider_payment_id em payment_attempts, a forma de pagamento WALLET (saldo do Mercado Pago) e as permissões de INSERT dessas colunas. db/005-encomendas-mercado-pago.sql faz o mesmo em custom_order_payments.
+db/004-pagamento-mercado-pago.sql adiciona provider e provider_payment_id em payment_attempts, a forma de pagamento WALLET (saldo do Mercado Pago) e as permissões de INSERT dessas colunas. db/005-encomendas-mercado-pago.sql faz o mesmo em custom_order_payments. db/006-estorno-mercado-pago.sql adiciona em refunds a situação PENDING e as colunas provider, provider_refund_id, attempts, last_error, next_attempt_at e updated_at, troca os índices de um reembolso aprovado por pagamento para contar também os pendentes e dá a ecommerce_app UPDATE só nessas colunas de processamento.
 
 ## Teste no PC
 
-1. Aplicar db/004 e db/005 no banco da loja como proprietário.
+1. Aplicar db/004, db/005 e db/006 no banco da loja como proprietário.
 2. No IntelliJ, em Run > Edit Configurations > Environment variables: PAYMENT_MODE=MERCADO_PAGO, MERCADOPAGO_ACCESS_TOKEN com o Access Token de teste e SITE_URL=http://127.0.0.1:5173. Reiniciar Application.
 3. Em Suas integrações > Contas de teste, criar uma conta de teste do tipo Comprador (país Brasil) e anotar o User ID.
 4. Numa janela anônima, fazer um pedido com retirada e clicar em "Pagar com Mercado Pago".

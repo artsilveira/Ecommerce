@@ -59,14 +59,17 @@ function Details({
       {order.status === 'PENDING_PAYMENT' && (
         <p className="notice mt-5">
           Itens reservados até <strong>{orderDate(order.reservationExpiresAt)}</strong>. O pedido ainda não foi pago.
-          Pagamentos serão simulados, sem cobrança real.
         </p>
       )}
       {(order.status === 'CANCELLED' || order.status === 'EXPIRED') && !refunded && (!paid || !refunds.loading) && (
         <p className="notice mt-5">A reserva foi liberada. Você pode escolher as peças novamente no catálogo.</p>
       )}
       {order.status === 'CANCELLED' && refunded && (
-        <p className="notice mt-5">Pedido cancelado pela loja com reembolso simulado registrado.</p>
+        <p className="notice mt-5">
+          {refunds.data?.some((refund) => refund.provider === 'MERCADO_PAGO')
+            ? 'Pedido cancelado pela loja. O valor é devolvido pelo Mercado Pago; acompanhe o estorno abaixo.'
+            : 'Pedido cancelado pela loja com reembolso simulado registrado.'}
+        </p>
       )}
       <section className="checkout-review mt-8">
         <h2 className="display-title text-2xl">Itens do pedido</h2>

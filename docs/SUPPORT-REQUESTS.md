@@ -4,7 +4,7 @@ Revisão: 15/12/2026. API, interface e testes concluídos. Ativação local: exe
 
 ## Escopo
 
-Pós-venda do PRD (RF14, RN24 e RN25): cancelamento de pedido pago antes da preparação, cancelamento de encomenda antes do sinal, solicitações de atendimento vinculadas a pedido ou encomenda, análise administrativa, decisão registrada e reembolso simulado. Nenhum valor real é devolvido.
+Pós-venda do PRD (RF14, RN24 e RN25): cancelamento de pedido pago antes da preparação, cancelamento de encomenda antes do sinal, solicitações de atendimento vinculadas a pedido ou encomenda, análise administrativa, decisão registrada e reembolso. Com pagamento simulado o reembolso também é simulado; pagamento feito pelo Mercado Pago é estornado automaticamente, como descrito em [MERCADO-PAGO.md](MERCADO-PAGO.md#estornos).
 
 ## Persistência e permissões
 
