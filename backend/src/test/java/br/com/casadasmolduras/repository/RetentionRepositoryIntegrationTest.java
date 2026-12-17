@@ -78,6 +78,27 @@ class RetentionRepositoryIntegrationTest {
     }
 
     @Test
+    void listsOnlyUploadedPhotosStillUsedByProducts() throws Exception {
+        String suffix = UUID.randomUUID().toString();
+        long category = number("INSERT INTO categories(name,slug) VALUES ('Fotos',?) RETURNING id", "fotos-" + suffix);
+        long product = number(
+                "INSERT INTO products(category_id,name,slug,description,material) VALUES (?,'Moldura',?,'Teste','Madeira') RETURNING id",
+                category,
+                "moldura-" + suffix);
+        String used = "/uploads/products/" + suffix + ".jpg";
+        number(
+                "INSERT INTO product_images(product_id,image_url,alt_text,display_order) VALUES (?,?,'Frente',0) RETURNING id",
+                product,
+                used);
+        number(
+                "INSERT INTO product_images(product_id,image_url,alt_text,display_order) VALUES (?,'/images/frente.webp','Lado',1) RETURNING id",
+                product);
+        var urls = retention.uploadedPhotosInUse("/uploads/products/");
+        assertTrue(urls.contains(used));
+        assertFalse(urls.contains("/images/frente.webp"));
+    }
+
+    @Test
     void rejectsNegativeRetention() {
         assertThrows(IllegalArgumentException.class, () -> retention.purgeExpired(Duration.ofDays(-1)));
     }

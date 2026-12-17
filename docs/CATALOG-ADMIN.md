@@ -47,7 +47,7 @@ Todas as rotas exigem ADMIN ativo. Alterações exigem origem permitida, cookie 
 - Slug: letras minúsculas, números e hífens, até 120 (categoria) ou 180 (produto). SKU: letras maiúsculas, números e hífens, até 80, sem alteração posterior.
 - Medidas e preço positivos com até duas casas decimais. Nome até 100 ou 160 caracteres, descrição até 5000 com quebras de linha, material e acabamento até 120.
 - Estoque inicial de 0 a 1000000. Quando positivo, gera movimento INITIAL_STOCK com a chave da operação; repetição com a mesma chave e os mesmos dados retorna a variação existente sem novo lançamento.
-- Imagem: endereço https:// ou caminho do próprio site iniciado por /, até 2000 caracteres, e texto alternativo até 250. Até 12 imagens por produto; a primeira aparece no catálogo. No painel, a foto pode vir do computador ou do celular: o navegador corrige a rotação, reduz o lado maior para 1600 pixels e converte para JPEG de até 900 KB antes de enviar.
+- Imagem: endereço https:// ou caminho do próprio site iniciado por /, até 2000 caracteres, e texto alternativo até 250. Até 12 imagens por produto; a primeira aparece no catálogo. No painel, a foto pode vir do computador ou do celular: o navegador corrige a rotação, reduz o lado maior para 1600 pixels e converte para JPEG de até 900 KB antes de enviar. Uma vez por dia o backend apaga as fotos enviadas há mais de um dia que nenhum produto usa, como as de imagens removidas.
 - Preço novo vale para novas compras; pedidos guardam os valores da compra e o checkout revalida o preço (RN07, RN08).
 - Categoria inativa retira da loja todos os seus produtos.
 

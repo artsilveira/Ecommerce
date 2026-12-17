@@ -328,9 +328,10 @@ test('foto do computador é reduzida, enviada em JPEG e adicionada ao produto', 
   expect(uploads).toEqual([{ type: 'image/jpeg', csrf: session.csrfToken, jpeg: true }])
   expect(added).toEqual([{ imageUrl: '/uploads/products/foto.jpg', altText: 'Moldura na parede' }])
   await expect(page.getByRole('img', { name: 'Moldura na parede' })).toBeVisible()
+  await expect(page.getByText('/uploads/products/foto.jpg')).toHaveCount(0)
 })
 
-test('foto pequena demais é recusada antes do envio', async ({ page }) => {
+test('foto pequena demais é recusada ao ser escolhida, sem envio', async ({ page }) => {
   await setup(page)
   await page.route('**/api/admin/catalog/products/9', (route) => route.fulfill({ json: { ...product, images: [] } }))
   let uploaded = false
@@ -352,8 +353,8 @@ test('foto pequena demais é recusada antes do envio', async ({ page }) => {
     mimeType: 'image/png',
     buffer: Buffer.from(png),
   })
-  await page.getByLabel('Descrição da foto').fill('Pequena')
-  await page.getByRole('button', { name: 'Adicionar foto' }).click()
   await expect(page.getByRole('alert')).toContainText('pequena demais')
+  await expect(page.getByLabel('Foto', { exact: true })).toHaveAccessibleDescription(/pequena demais/)
+  await expect(page.getByRole('img', { name: 'Foto escolhida' })).toHaveCount(0)
   expect(uploaded).toBe(false)
 })

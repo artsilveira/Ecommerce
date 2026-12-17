@@ -9,7 +9,11 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
+import java.util.Set;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -73,5 +77,35 @@ class ProductPhotosTest {
         for (String name : new String[] {
             null, "segredo.txt", "../segredo.txt", "00000000-0000-0000-0000-000000000000.jpg", "a/b.jpg"
         }) assertTrue(photos.find(name).isEmpty(), String.valueOf(name));
+    }
+
+    @Test
+    void removesOnlyOldFilesThatNoProductUses() throws Exception {
+        var photos = new ProductPhotos(root);
+        String used = photos.store(image("jpg", 400, 300));
+        String unused = photos.store(image("jpg", 400, 300));
+        String recent = photos.store(image("jpg", 400, 300));
+        Path folder = root.toAbsolutePath();
+        Path leftover = Files.writeString(folder.resolve("envio-123.tmp"), "x");
+        Path other = Files.writeString(folder.resolve("leia-me.txt"), "x");
+        var old = FileTime.from(Instant.now().minus(Duration.ofDays(2)));
+        for (String url : new String[] {used, unused})
+            Files.setLastModifiedTime(folder.resolve(url.substring(ProductPhotos.URL_PREFIX.length())), old);
+        Files.setLastModifiedTime(leftover, old);
+        Files.setLastModifiedTime(other, old);
+        assertEquals(2, photos.removeUnused(Set.of(used), Duration.ofDays(1)));
+        assertTrue(
+                photos.find(used.substring(ProductPhotos.URL_PREFIX.length())).isPresent());
+        assertTrue(
+                photos.find(unused.substring(ProductPhotos.URL_PREFIX.length())).isEmpty());
+        assertTrue(
+                photos.find(recent.substring(ProductPhotos.URL_PREFIX.length())).isPresent());
+        assertFalse(Files.exists(leftover));
+        assertTrue(Files.exists(other));
+    }
+
+    @Test
+    void cleaningAMissingFolderRemovesNothing() throws Exception {
+        assertEquals(0, new ProductPhotos(root.resolve("nada")).removeUnused(Set.of(), Duration.ZERO));
     }
 }

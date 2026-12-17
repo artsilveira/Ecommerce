@@ -811,7 +811,10 @@ function Images({
   onSaved: (product: CatalogProduct) => void
 }) {
   const [imageUrl, setImageUrl] = useState('')
-  const [photo, setPhoto] = useState<File | null>(null)
+  const [photo, setPhoto] = useState<Blob | null>(null)
+  const [photoError, setPhotoError] = useState('')
+  const [preparing, setPreparing] = useState(false)
+  const [sending, setSending] = useState(false)
   const [preview, setPreview] = useState('')
   const [altText, setAltText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -845,8 +848,22 @@ function Images({
       setBusy(false)
     }
   }
-  async function upload(file: File) {
-    const blob = await preparePhoto(file)
+  async function choose(file: File | undefined) {
+    setPhoto(null)
+    setPhotoError('')
+    setImageUrl('')
+    if (!file) return
+    setPreparing(true)
+    try {
+      setPhoto(await preparePhoto(file))
+    } catch (error) {
+      setPhotoError(message(error))
+      if (photoInput.current) photoInput.current.value = ''
+    } finally {
+      setPreparing(false)
+    }
+  }
+  async function upload(blob: Blob) {
     try {
       const result = await orderRequest<{ imageUrl: string }>('/api/admin/uploads/products', {
         method: 'POST',
@@ -864,6 +881,7 @@ function Images({
   async function add(event: FormEvent) {
     event.preventDefault()
     if (busy) return
+    if (preparing) return
     if (!photo && !imageUrl.trim()) {
       setError('Escolha uma foto do computador ou do celular.')
       return
@@ -875,6 +893,7 @@ function Images({
     let url = imageUrl.trim()
     if (photo) {
       setBusy(true)
+      setSending(true)
       setError('')
       setNotice('')
       try {
@@ -885,6 +904,7 @@ function Images({
         return
       } finally {
         setBusy(false)
+        setSending(false)
       }
     }
     if (
@@ -929,7 +949,9 @@ function Images({
                 <p className="break-words text-sm font-semibold">
                   {index + 1}. {image.altText}
                 </p>
-                <p className="mt-1 break-words text-xs text-stone-600">{image.imageUrl}</p>
+                {!image.imageUrl.startsWith('/uploads/') && (
+                  <p className="mt-1 break-words text-xs text-stone-600">{image.imageUrl}</p>
+                )}
                 <div className="mt-3 flex flex-wrap gap-4">
                   <button
                     className="text-link"
@@ -998,22 +1020,33 @@ function Images({
       )}
       <form className="mt-8" onSubmit={(event) => void add(event)}>
         <fieldset disabled={busy || product.images.length >= 12} className="grid gap-4 border-0 p-0 sm:grid-cols-2">
-          <label className="filter-label">
-            Foto
+          <div className="filter-label">
+            <label htmlFor="product-photo">Foto</label>
             <input
+              id="product-photo"
               ref={photoInput}
               className="field"
               type="file"
               accept="image/*"
-              onChange={(event) => {
-                setPhoto(event.target.files?.[0] ?? null)
-                setImageUrl('')
-              }}
+              aria-describedby={photoError ? 'photo-error' : undefined}
+              onChange={(event) => void choose(event.target.files?.[0])}
             />
-          </label>
-          <label className="filter-label">
-            Descrição da foto
+            {preparing && (
+              <p role="status" className="text-sm text-stone-600">
+                Preparando a foto…
+              </p>
+            )}
+            {photoError && (
+              <p id="photo-error" role="alert" className="form-error">
+                {photoError}
+              </p>
+            )}
+          </div>
+          <div className="filter-label">
+            <label htmlFor="photo-description">Descrição da foto (obrigatória)</label>
             <input
+              id="photo-description"
+              aria-describedby="photo-description-help"
               className="field"
               required
               maxLength={250}
@@ -1021,7 +1054,10 @@ function Images({
               value={altText}
               onChange={(event) => setAltText(event.target.value)}
             />
-          </label>
+            <p id="photo-description-help" className="text-stone-600">
+              Diga o que aparece na foto. Esse texto é lido para quem não enxerga e aparece se a foto não abrir.
+            </p>
+          </div>
           {preview && <img className="h-32 w-32 object-cover sm:col-span-2" src={preview} alt="Foto escolhida" />}
           <details className="text-sm sm:col-span-2">
             <summary className="cursor-pointer text-stone-600">Usar o endereço de uma imagem da internet</summary>
@@ -1038,7 +1074,7 @@ function Images({
             </label>
           </details>
           <button className="button sm:col-span-2" type="submit">
-            {busy ? 'Salvando…' : 'Adicionar foto'}
+            {sending ? 'Enviando foto…' : busy ? 'Salvando…' : 'Adicionar foto'}
           </button>
         </fieldset>
       </form>

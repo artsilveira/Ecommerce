@@ -10,6 +10,9 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -65,6 +68,23 @@ public class ProductPhotos {
         if (name == null || !NAME.matcher(name).matches()) return Optional.empty();
         Path file = directory.resolve(name);
         return Files.isRegularFile(file) ? Optional.of(file) : Optional.empty();
+    }
+
+    public int removeUnused(Collection<String> urlsInUse, Duration age) throws IOException {
+        if (!Files.isDirectory(directory)) return 0;
+        Instant limit = Instant.now().minus(age);
+        int removed = 0;
+        try (var files = Files.list(directory)) {
+            for (Path file : files.toList()) {
+                String name = file.getFileName().toString();
+                boolean stale = Files.getLastModifiedTime(file).toInstant().isBefore(limit);
+                if (!stale || urlsInUse.contains(URL_PREFIX + name)) continue;
+                if (NAME.matcher(name).matches() || name.startsWith("envio-")) {
+                    if (Files.deleteIfExists(file)) removed++;
+                }
+            }
+        }
+        return removed;
     }
 
     static BufferedImage decode(byte[] bytes) throws IOException {

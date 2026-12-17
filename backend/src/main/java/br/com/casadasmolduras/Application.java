@@ -204,7 +204,7 @@ public class Application {
         var httpExecutor = Executors.newVirtualThreadPerTaskExecutor();
         server.setExecutor(httpExecutor);
         var refunds = mercadoPago == null ? null : new MercadoPagoRefunds(new MercadoPagoClient(mercadoPago));
-        var maintenance = scheduleMaintenance(orders, proposals, new RetentionRepository(), refunds);
+        var maintenance = scheduleMaintenance(orders, proposals, new RetentionRepository(), photos, refunds);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             maintenance.shutdownNow();
             server.stop(1);
@@ -271,6 +271,7 @@ public class Application {
             OrderRepository orders,
             ProposalRepository proposals,
             RetentionRepository retention,
+            ProductPhotos photos,
             MercadoPagoRefunds refunds) {
         var maintenance = Executors.newScheduledThreadPool(2, task -> {
             Thread thread = new Thread(task, "maintenance");
@@ -286,8 +287,13 @@ public class Application {
                 30,
                 TimeUnit.SECONDS);
         maintenance.scheduleWithFixedDelay(
-                () -> run(
-                        "Falha ao apagar sessões e links vencidos.", () -> retention.purgeExpired(Duration.ofDays(30))),
+                () -> {
+                    run("Falha ao apagar sessões e links vencidos.", () -> retention.purgeExpired(Duration.ofDays(30)));
+                    run(
+                            "Falha ao apagar fotos sem uso.",
+                            () -> photos.removeUnused(
+                                    retention.uploadedPhotosInUse(ProductPhotos.URL_PREFIX), Duration.ofDays(1)));
+                },
                 1,
                 24 * 60,
                 TimeUnit.MINUTES);

@@ -3,8 +3,11 @@ package br.com.casadasmolduras.repository;
 import br.com.casadasmolduras.config.DatabaseConnection;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.HashSet;
+import java.util.Set;
 
 public class RetentionRepository {
     public record Purge(int sessions, int passwordResetTokens, int emailVerificationTokens) {}
@@ -37,6 +40,19 @@ public class RetentionRepository {
                 OrderRepository.rollback(connection, exception);
                 throw exception;
             }
+        }
+    }
+
+    public Set<String> uploadedPhotosInUse(String prefix) throws SQLException {
+        try (Connection connection = open();
+                PreparedStatement statement = connection.prepareStatement(
+                        "SELECT image_url FROM public.product_images WHERE starts_with(image_url, ?)")) {
+            statement.setString(1, prefix);
+            Set<String> urls = new HashSet<>();
+            try (ResultSet result = statement.executeQuery()) {
+                while (result.next()) urls.add(result.getString(1));
+            }
+            return urls;
         }
     }
 
