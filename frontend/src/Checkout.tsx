@@ -203,8 +203,8 @@ export default function Checkout({ auth, cart }: { auth: Auth; cart: Cart }) {
               </div>
               {method === 'PICKUP' ? (
                 <p className="text-sm leading-relaxed text-stone-600">
-                  Retirada gratuita após o pedido estar pronto. Preparação prevista: 1 dia útil após aprovação do
-                  pagamento simulado.
+                  Retirada gratuita após o pedido estar pronto. Preparação prevista: 1 dia útil após a aprovação do
+                  pagamento.
                 </p>
               ) : (
                 <>
@@ -244,8 +244,8 @@ export default function Checkout({ auth, cart }: { auth: Auth; cart: Cart }) {
                     />
                   </label>
                   <p className="text-sm leading-relaxed text-stone-600">
-                    Entrega local simulada: Centro em 1 dia útil e Bairros em 2 dias úteis após a preparação. Fora
-                    dessas zonas, selecione retirada.
+                    Entrega local: Centro em 1 dia útil e Bairros em 2 dias úteis após a preparação. Fora dessas zonas,
+                    selecione retirada.
                   </p>
                 </>
               )}
@@ -291,6 +291,13 @@ export default function Checkout({ auth, cart }: { auth: Auth; cart: Cart }) {
               <p className="mt-5 text-sm leading-relaxed text-stone-600">
                 Ao confirmar, os itens serão reservados por 30 minutos e o pedido ficará aguardando pagamento. Nenhum
                 valor será cobrado nesta etapa.
+              </p>
+              <p className="mt-3 text-sm leading-relaxed text-stone-600">
+                Você pode desistir da compra em até 7 dias depois de receber o pedido. Veja a{' '}
+                <a className="inline-link" href="#trocas">
+                  política de trocas e devoluções
+                </a>
+                .
               </p>
               <button className="button mt-6" disabled={busy} onClick={() => void confirm()}>
                 {busy ? 'Confirmando…' : 'Confirmar pedido e reservar itens'}

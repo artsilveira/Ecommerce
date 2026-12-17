@@ -51,6 +51,12 @@ Pensado para um servidor Linux (Ubuntu ou Debian) com JDK 25, PostgreSQL 18 e Ca
 | TRUST_PROXY | true | O limite de tentativas usa o IP do cliente que o Caddy repassa em X-Forwarded-For |
 | APP_HOST | 127.0.0.1 | O backend só aceita conexões do próprio servidor |
 | DB_URL | com `?sslmode=verify-full` se o banco estiver em outra máquina | Conexão com o banco cifrada |
+| STORE_DEMO | false | Tira os avisos de demonstração e exige os dados do vendedor |
+| STORE_LEGAL_NAME | razão social ou nome completo de quem vende | Exigido pelo Decreto 7.962/2013 no rodapé e nas políticas |
+| STORE_DOCUMENT | CNPJ ou CPF de quem vende | Idem; o backend confere os dígitos e formata |
+| STORE_ADDRESS, STORE_EMAIL, STORE_PHONE, STORE_HOURS | dados reais da loja | Os do `store.properties` são de demonstração |
+
+Com `STORE_DEMO=true` (o padrão) o backend só inicia com APP_HOST e APP_ORIGIN locais, como o pagamento simulado. Com `STORE_DEMO=false` ele não inicia sem razão social, CPF ou CNPJ válido, endereço e email.
 
 Segredos (senha do banco, senha de app do Gmail, chaves do Mercado Pago) ficam só em `/etc/casa-das-molduras/backend.env`, nunca no repositório.
 
@@ -75,6 +81,8 @@ O mesmo `pg_dump -Fc` usado no PC, agendado no servidor com cron uma vez por dia
 
 ## Antes de publicar
 
+- Dados reais do vendedor nas variáveis STORE_* e leitura final das páginas Trocas e devoluções (`#trocas`) e Política de privacidade (`#privacidade`), de preferência por um contador ou advogado.
+- Um teste real de estorno no Mercado Pago (compra de teste paga e cancelada pelo admin).
 - Credenciais de produção do Mercado Pago e webhook configurado no painel dele.
 - Revisão final da etapa 5 da auditoria.
 - Domínio registrado apontando para o servidor.

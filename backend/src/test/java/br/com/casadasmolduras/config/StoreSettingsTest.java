@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class StoreSettingsTest {
@@ -19,6 +20,9 @@ class StoreSettingsTest {
         assertNull(settings.instagramUrl());
         assertNull(settings.mapUrl());
         assertNull(settings.phoneUrl());
+        assertTrue(settings.demo());
+        assertNull(settings.legalName());
+        assertNull(settings.document());
         assertEquals(9, settings.faq().size());
         assertEquals("A medida inclui a moldura?", settings.faq().getFirst().question());
     }
@@ -54,5 +58,55 @@ class StoreSettingsTest {
         assertThrows(
                 IllegalArgumentException.class, () -> StoreSettings.load(Map.of("STORE_PHONE_URL", "tel:abc")::get));
         assertThrows(IllegalArgumentException.class, () -> StoreSettings.load(Map.of("STORE_NAME", " ")::get));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "52998224725,529.982.247-25",
+        "529.982.247-25,529.982.247-25",
+        "11222333000181,11.222.333/0001-81",
+        "11.222.333/0001-81,11.222.333/0001-81",
+        "12.abc.345/01de-35,12.ABC.345/01DE-35"
+    })
+    void sellerDocumentIsValidatedAndFormatted(String document, String formatted) {
+        assertEquals(
+                formatted,
+                StoreSettings.load(Map.of("STORE_DOCUMENT", document)::get).document());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"52998224724", "11111111111", "11222333000182", "12ABC34501DE36", "123", "CPF 52998224725"})
+    void invalidSellerDocumentIsRejected(String document) {
+        assertThrows(IllegalArgumentException.class, () -> StoreSettings.load(Map.of("STORE_DOCUMENT", document)::get));
+    }
+
+    @Test
+    void realStoreNeedsSellerIdentity() {
+        assertThrows(IllegalArgumentException.class, () -> StoreSettings.load(Map.of("STORE_DEMO", "false")::get));
+        assertThrows(IllegalArgumentException.class, () -> StoreSettings.load(Map.of("STORE_DEMO", "sim")::get));
+        StoreSettings settings = StoreSettings.load(Map.of(
+                "STORE_DEMO", "false",
+                "STORE_LEGAL_NAME", "Molduras Exemplo Ltda",
+                "STORE_DOCUMENT", "11222333000181")::get);
+        assertFalse(settings.demo());
+        assertEquals("Molduras Exemplo Ltda", settings.legalName());
+    }
+
+    @Test
+    void demoStoreOnlyRunsOnLocalAddresses() {
+        StoreSettings demo = StoreSettings.load(Map.<String, String>of()::get);
+        AuthSettings local = new AuthSettings("http://127.0.0.1:5173", false);
+        AuthSettings published = new AuthSettings("https://loja.example.com", true);
+        demo.requirePublishable(new ServerSettings("127.0.0.1", 8080), local);
+        assertThrows(
+                IllegalStateException.class,
+                () -> demo.requirePublishable(new ServerSettings("127.0.0.1", 8080), published));
+        assertThrows(
+                IllegalStateException.class, () -> demo.requirePublishable(new ServerSettings("0.0.0.0", 8080), local));
+        StoreSettings real = StoreSettings.load(Map.of(
+                "STORE_DEMO", "false",
+                "STORE_LEGAL_NAME", "Molduras Exemplo Ltda",
+                "STORE_DOCUMENT", "52998224725")::get);
+        real.requirePublishable(new ServerSettings("127.0.0.1", 8080), published);
     }
 }

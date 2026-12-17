@@ -6,6 +6,9 @@ export interface FaqItem {
 }
 export interface StoreInfo {
   name: string
+  legalName?: string
+  document?: string
+  demo: boolean
   tagline?: string
   description?: string
   email?: string
@@ -18,6 +21,12 @@ export interface StoreInfo {
   hours?: string
   faq: FaqItem[]
 }
+export function sellerLine(store: StoreInfo) {
+  if (!store.legalName && !store.document) return null
+  const label = store.document && store.document.length === 14 ? 'CPF' : 'CNPJ'
+  return [store.legalName, store.document && `${label} ${store.document}`].filter(Boolean).join(' · ')
+}
+
 type StoreState = { data: StoreInfo | null; loading: boolean; error: boolean }
 
 let request: Promise<StoreInfo> | null = null

@@ -97,6 +97,7 @@ public class Application {
         var serverSettings = ServerSettings.fromEnvironment();
         var authSettings = AuthSettings.fromEnvironment();
         var paymentSettings = PaymentSettings.fromEnvironment(serverSettings, authSettings);
+        var storeSettings = StoreSettings.fromEnvironment(serverSettings, authSettings);
         PaymentGateway paymentGateway = switch (paymentSettings.mode()) {
             case SIMULATED -> new SimulatedPaymentGateway();
             case MERCADO_PAGO -> new UnavailablePaymentGateway();
@@ -107,7 +108,7 @@ public class Application {
         server.createContext("/health", new HealthHandler(DatabaseConnection::isAvailable));
         server.createContext("/api/categories", new CategoryHandler(new CategoryRepository()));
         server.createContext("/api/products", new ProductHandler(new ProductRepository()));
-        server.createContext("/api/store", new StoreHandler(StoreSettings.load()));
+        server.createContext("/api/store", new StoreHandler(storeSettings));
 
         var hasher = new PasswordHasher();
         var throttle = AuthThrottle.fromEnvironment(Clock.systemUTC());
