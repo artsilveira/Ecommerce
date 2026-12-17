@@ -44,6 +44,8 @@ class StoreHandlerTest {
         assertTrue(response.body().contains("\"name\":\"Casa das Molduras\""));
         assertTrue(response.body().contains("Posso retirar na loja?"));
         assertFalse(response.body().contains("whatsappUrl"));
+        assertTrue(response.body().contains("\"demo\":true"));
+        assertFalse(response.body().contains("legalName"));
         assertEquals(
                 "application/json; charset=UTF-8",
                 response.headers().firstValue("Content-Type").orElseThrow());

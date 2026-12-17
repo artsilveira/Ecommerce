@@ -5,12 +5,16 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.function.Function;
 
 public record StoreSettings(
         String name,
+        String legalName,
+        String document,
+        boolean demo,
         String tagline,
         String description,
         String email,
@@ -33,6 +37,8 @@ public record StoreSettings(
 
     public StoreSettings {
         name = Texts.line(name, 100);
+        legalName = optional(legalName, 150);
+        document = TaxId.format(optional(document, 30));
         tagline = optional(tagline, 150);
         description = optional(description, 1000);
         address = optional(address, 300);
@@ -49,10 +55,27 @@ public record StoreSettings(
         mapUrl = url(mapUrl, "https://");
         if (faq == null || faq.size() > MAX_FAQ) throw new IllegalArgumentException("FAQ inválido.");
         faq = List.copyOf(faq);
+        if (!demo && (legalName == null || document == null || address == null || email == null))
+            throw new IllegalArgumentException(
+                    "Com STORE_DEMO=false, informe STORE_LEGAL_NAME, STORE_DOCUMENT, STORE_ADDRESS e STORE_EMAIL.");
     }
 
     public static StoreSettings load() {
         return load(System::getenv);
+    }
+
+    public static StoreSettings fromEnvironment(ServerSettings server, AuthSettings auth) {
+        StoreSettings settings = load();
+        settings.requirePublishable(server, auth);
+        return settings;
+    }
+
+    void requirePublishable(ServerSettings server, AuthSettings auth) {
+        if (demo
+                && (!PaymentSettings.local(server.host())
+                        || !PaymentSettings.local(URI.create(auth.appOrigin()).getHost())))
+            throw new IllegalStateException(
+                    "A loja de demonstração só funciona com APP_HOST e APP_ORIGIN locais. Use STORE_DEMO=false com os dados do vendedor antes de publicar.");
     }
 
     static StoreSettings load(Function<String, String> environment) {
@@ -74,19 +97,32 @@ public record StoreSettings(
             if (question == null && answer == null) break;
             faq.add(new Faq(question, answer));
         }
+        boolean demo = demo(value.apply("store.demo"));
+        Function<String, String> contact = demo
+                ? value
+                : key -> environment.apply(key.toUpperCase(Locale.ROOT).replace('.', '_'));
         return new StoreSettings(
                 value.apply("store.name"),
+                value.apply("store.legal_name"),
+                value.apply("store.document"),
+                demo,
                 value.apply("store.tagline"),
                 value.apply("store.description"),
-                value.apply("store.email"),
-                value.apply("store.address"),
-                value.apply("store.phone"),
-                value.apply("store.phone_url"),
-                value.apply("store.whatsapp_url"),
-                value.apply("store.instagram_url"),
-                value.apply("store.map_url"),
-                value.apply("store.hours"),
+                contact.apply("store.email"),
+                contact.apply("store.address"),
+                contact.apply("store.phone"),
+                contact.apply("store.phone_url"),
+                contact.apply("store.whatsapp_url"),
+                contact.apply("store.instagram_url"),
+                contact.apply("store.map_url"),
+                contact.apply("store.hours"),
                 faq);
+    }
+
+    private static boolean demo(String value) {
+        if (value == null || value.strip().equals("true")) return true;
+        if (value.strip().equals("false")) return false;
+        throw new IllegalArgumentException("STORE_DEMO aceita true ou false.");
     }
 
     private static String optional(String value, int max) {

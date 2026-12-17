@@ -213,7 +213,7 @@ ADMIN registra vendas feitas na loja com busca por produto ou SKU, forma de paga
 
 ## Página institucional, contatos e FAQ
 
-As páginas Sobre a loja e Perguntas frequentes e o rodapé usam os dados de backend/src/main/resources/store.properties, que podem ser substituídos por variáveis de ambiente. Contato sem link configurado aparece só como texto. Não há alteração no banco; após editar o arquivo, reiniciar Application. Contrato em [docs/STORE-INFO.md](docs/STORE-INFO.md).
+As páginas Sobre a loja, Perguntas frequentes, Trocas e devoluções e Política de privacidade e o rodapé usam os dados de backend/src/main/resources/store.properties, que podem ser substituídos por variáveis de ambiente. Contato sem link configurado aparece só como texto. Para publicar, STORE_DEMO=false exige razão social, CPF ou CNPJ, endereço e email reais. Não há alteração no banco; após editar o arquivo, reiniciar Application. Contrato em [docs/STORE-INFO.md](docs/STORE-INFO.md).
 
 ## Atendimento, cancelamento e reembolso
 

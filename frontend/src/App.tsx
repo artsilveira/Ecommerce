@@ -18,7 +18,8 @@ import Quotes from './QuotePages'
 import Orders from './OrderPages'
 import CustomOrders from './CustomOrderPages'
 import Support from './SupportPages'
-import { About, Faq, StoreFooter } from './StorePages'
+import { About, Faq, Privacy, Returns, StoreFooter } from './StorePages'
+import { useStoreInfo } from './store'
 
 const emptyFilters = { q: '', category: '', sort: 'id', minPrice: '', maxPrice: '' }
 type Filters = typeof emptyFilters
@@ -436,6 +437,7 @@ function Catalog() {
 
 export default function App() {
   const auth = useAuth()
+  const store = useStoreInfo()
   const cart = useCart()
   const [hash, setHash] = useState(window.location.hash)
   useEffect(() => {
@@ -485,6 +487,9 @@ export default function App() {
     isCounterSales
   const isAbout = hash === '#about'
   const isFaq = hash === '#faq'
+  const isReturns = hash === '#trocas'
+  const isPrivacy = hash === '#privacidade'
+  const isPolicy = isReturns || isPrivacy
   const isForgotPassword = hash === '#forgot-password'
   const resetToken = /^#reset-password\/([A-Za-z0-9_-]{43})$/.exec(hash)?.[1]
   const isPasswordReset = isForgotPassword || hash === '#reset-password' || hash.startsWith('#reset-password/')
@@ -522,6 +527,7 @@ export default function App() {
       !isSupportRoute &&
       !isAbout &&
       !isFaq &&
+      !isPolicy &&
       !isPasswordReset
     ) {
       const frame = requestAnimationFrame(() =>
@@ -542,6 +548,7 @@ export default function App() {
     isSupportRoute,
     isAbout,
     isFaq,
+    isPolicy,
     isPasswordReset,
   ])
   return (
@@ -550,7 +557,13 @@ export default function App() {
         Pular para o conteúdo
       </a>
       <div className="announcement">
-        CASA DAS MOLDURAS <span aria-hidden="true">/</span> AMBIENTE DE DEMONSTRAÇÃO
+        CASA DAS MOLDURAS
+        {store.data?.demo && (
+          <>
+            {' '}
+            <span aria-hidden="true">/</span> AMBIENTE DE DEMONSTRAÇÃO
+          </>
+        )}
       </div>
       <header className="site-header">
         <div className="shell flex flex-wrap items-center justify-between gap-4 py-6">
@@ -606,6 +619,7 @@ export default function App() {
             isSupportRoute ||
             isAbout ||
             isFaq ||
+            isPolicy ||
             isPasswordReset,
           )}
         >
@@ -622,6 +636,8 @@ export default function App() {
         )}
         {isAbout && <About />}
         {isFaq && <Faq />}
+        {isReturns && <Returns />}
+        {isPrivacy && <Privacy />}
         {isPasswordReset && (
           <PasswordReset
             key={isForgotPassword ? 'forgot' : 'reset'}

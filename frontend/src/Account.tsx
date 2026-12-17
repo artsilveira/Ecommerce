@@ -294,6 +294,15 @@ export default function Account({
                     Esqueci minha senha
                   </a>
                 )}
+                {isRegister && (
+                  <p className="text-sm leading-relaxed text-stone-600">
+                    Ao criar a conta, seus dados serão usados como descrito na{' '}
+                    <a className="inline-link" href="#privacidade">
+                      política de privacidade
+                    </a>
+                    .
+                  </p>
+                )}
                 <button className="button mt-1 w-full" type="submit">
                   {busy ? (isRegister ? 'Criando conta…' : 'Entrando…') : isRegister ? 'Criar conta' : 'Entrar'}
                 </button>
