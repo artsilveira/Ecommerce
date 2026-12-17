@@ -7,7 +7,7 @@ import java.sql.SQLException;
 import java.time.Duration;
 
 public class RetentionRepository {
-    public record Purge(int sessions, int passwordResetTokens) {}
+    public record Purge(int sessions, int passwordResetTokens, int emailVerificationTokens) {}
 
     protected Connection open() throws SQLException {
         return DatabaseConnection.open();
@@ -26,6 +26,10 @@ public class RetentionRepository {
                         delete(
                                 connection,
                                 "DELETE FROM public.password_reset_tokens WHERE expires_at < CURRENT_TIMESTAMP - make_interval(secs => ?)",
+                                age),
+                        delete(
+                                connection,
+                                "DELETE FROM public.email_verification_tokens WHERE expires_at < CURRENT_TIMESTAMP - make_interval(secs => ?)",
                                 age));
                 connection.commit();
                 return purge;

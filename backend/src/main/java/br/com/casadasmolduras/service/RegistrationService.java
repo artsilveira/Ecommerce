@@ -5,18 +5,24 @@ import br.com.casadasmolduras.model.RegisteredUser;
 import br.com.casadasmolduras.repository.UserRepository;
 import br.com.casadasmolduras.security.PasswordHasher;
 import java.sql.SQLException;
+import java.util.function.Consumer;
 
 public class RegistrationService {
     private final UserRepository repository;
     private final PasswordHasher passwordHasher;
+    private final Consumer<RegisteredUser> registered;
 
-    public RegistrationService(UserRepository repository, PasswordHasher passwordHasher) {
+    public RegistrationService(
+            UserRepository repository, PasswordHasher passwordHasher, Consumer<RegisteredUser> registered) {
         this.repository = repository;
         this.passwordHasher = passwordHasher;
+        this.registered = registered;
     }
 
     public RegisteredUser register(RegisterRequest request) throws SQLException {
         String hash = passwordHasher.hash(request.password());
-        return repository.createCustomer(request.name(), request.email(), hash);
+        RegisteredUser user = repository.createCustomer(request.name(), request.email(), hash);
+        registered.accept(user);
+        return user;
     }
 }

@@ -16,7 +16,7 @@ public class UserRepository {
             INSERT INTO public.users (name, email, password_hash)
             VALUES (?, ?, ?)
             ON CONFLICT (lower(trim(email))) DO NOTHING
-            RETURNING id, name, email, role
+            RETURNING id, name, email, role, email_verified_at IS NOT NULL AS verified
             """;
 
         try (Connection connection = DatabaseConnection.open();
@@ -27,15 +27,18 @@ public class UserRepository {
             try (ResultSet result = statement.executeQuery()) {
                 if (!result.next()) throw new EmailAlreadyRegisteredException();
                 return new RegisteredUser(
-                        result.getLong("id"), result.getString("name"),
-                        result.getString("email"), result.getString("role"));
+                        result.getLong("id"),
+                        result.getString("name"),
+                        result.getString("email"),
+                        result.getString("role"),
+                        result.getBoolean("verified"));
             }
         }
     }
 
     public Optional<UserCredentials> findCredentialsByEmail(String email) throws SQLException {
         String sql = """
-            SELECT id, name, email, role, password_hash, is_active
+            SELECT id, name, email, role, password_hash, is_active, email_verified_at IS NOT NULL AS verified
             FROM public.users
             WHERE lower(trim(email)) = ?
             """;
@@ -49,7 +52,8 @@ public class UserRepository {
                                 result.getLong("id"),
                                 result.getString("name"),
                                 result.getString("email"),
-                                result.getString("role")),
+                                result.getString("role"),
+                                result.getBoolean("verified")),
                         result.getString("password_hash"),
                         result.getBoolean("is_active")));
             }

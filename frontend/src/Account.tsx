@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { registerCustomer } from './auth'
 import type { Auth } from './auth'
+import { EmailNotice } from './EmailConfirmation'
 
 export function PasswordField({
   id,
@@ -186,6 +187,7 @@ export default function Account({
         ) : auth.status === 'authenticated' ? (
           <div className="mt-6">
             <p className="text-stone-700">Você está conectado.</p>
+            <EmailNotice auth={auth} action="fazer pedidos e pedir orçamentos" />
             <dl className="account-data mt-7">
               <div>
                 <dt>Nome</dt>
@@ -229,7 +231,7 @@ export default function Account({
           <>
             {registered && (
               <p role="status" className="form-success mt-6">
-                Conta criada com sucesso. Entre com seu email e senha.
+                Conta criada com sucesso. Enviamos um link de confirmação para o seu email. Entre com seu email e senha.
               </p>
             )}
             {!registered && (

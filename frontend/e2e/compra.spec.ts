@@ -1,7 +1,28 @@
 import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { readdir, readFile } from 'node:fs/promises'
+import path from 'node:path'
 
 const senha = 'Moldura de cedro na varanda azul'
+
+async function linkDeConfirmacao(email: string) {
+  const pasta = path.join(import.meta.dirname, '..', 'test-results', 'outbox')
+  let link: string | undefined
+  await expect
+    .poll(
+      async () => {
+        const arquivos = await readdir(pasta).catch(() => [])
+        for (const arquivo of arquivos) {
+          const conteudo = await readFile(path.join(pasta, arquivo), 'utf8')
+          if (conteudo.includes(`To: ${email}`)) link = /http\S+#confirm-email\/[A-Za-z0-9_-]{43}/.exec(conteudo)?.[0]
+        }
+        return link
+      },
+      { timeout: 10_000 },
+    )
+    .toBeTruthy()
+  return link!
+}
 
 async function criarConta(page: Page) {
   const email = `cliente.${Date.now()}@exemplo.test`
@@ -12,6 +33,11 @@ async function criarConta(page: Page) {
   await page.getByLabel('Confirmar senha', { exact: true }).fill(senha)
   await page.getByRole('button', { name: 'Criar conta', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Conta criada com sucesso' })).toBeVisible()
+  const link = new URL(await linkDeConfirmacao(email))
+  await page.goto(`/${link.hash}`)
+  await expect(page.getByRole('status').filter({ hasText: 'Email confirmado' })).toBeVisible()
+  await page.goto('/#login')
+  await page.getByLabel('Email', { exact: true }).fill(email)
   await page.getByLabel('Senha', { exact: true }).fill(senha)
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await expect(page.getByText(email, { exact: true })).toBeVisible()

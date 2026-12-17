@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Auth } from './auth'
+import { EmailNotice } from './EmailConfirmation'
 import ProposalSection from './ProposalSection'
 import { dimension } from './api'
 import { OrderError, orderDate, orderRequest, postOptions, useOrderData } from './orders'
@@ -494,7 +495,9 @@ export default function Quotes({
               Solicitar novo orçamento
             </a>
           )}
-          {create ? (
+          {create && auth.session.user.emailVerified === false ? (
+            <EmailNotice auth={auth} action="pedir um orçamento" />
+          ) : create ? (
             <RequestForm key={auth.session.user.id} auth={auth} />
           ) : id ? (
             <QuoteDetails key={`${auth.session.user.id}-${id}-${admin}`} auth={auth} id={id} admin={admin} />

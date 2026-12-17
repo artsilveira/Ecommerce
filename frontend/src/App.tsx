@@ -20,6 +20,7 @@ import CustomOrders from './CustomOrderPages'
 import Support from './SupportPages'
 import { About, Faq, Privacy, Returns, StoreFooter } from './StorePages'
 import { useStoreInfo } from './store'
+import ConfirmEmail from './EmailConfirmation'
 
 const emptyFilters = { q: '', category: '', sort: 'id', minPrice: '', maxPrice: '' }
 type Filters = typeof emptyFilters
@@ -492,6 +493,8 @@ export default function App() {
   const isPolicy = isReturns || isPrivacy
   const isForgotPassword = hash === '#forgot-password'
   const resetToken = /^#reset-password\/([A-Za-z0-9_-]{43})$/.exec(hash)?.[1]
+  const confirmToken = /^#confirm-email\/([A-Za-z0-9_-]{43})$/.exec(hash)?.[1]
+  const isConfirmEmail = hash.startsWith('#confirm-email')
   const isPasswordReset = isForgotPassword || hash === '#reset-password' || hash.startsWith('#reset-password/')
   const checkoutReturn = hash === '#login/checkout' || hash === '#register/checkout'
   const accountMode =
@@ -528,6 +531,7 @@ export default function App() {
       !isAbout &&
       !isFaq &&
       !isPolicy &&
+      !isConfirmEmail &&
       !isPasswordReset
     ) {
       const frame = requestAnimationFrame(() =>
@@ -549,6 +553,7 @@ export default function App() {
     isAbout,
     isFaq,
     isPolicy,
+    isConfirmEmail,
     isPasswordReset,
   ])
   return (
@@ -620,6 +625,7 @@ export default function App() {
             isAbout ||
             isFaq ||
             isPolicy ||
+            isConfirmEmail ||
             isPasswordReset,
           )}
         >
@@ -638,6 +644,7 @@ export default function App() {
         {isFaq && <Faq />}
         {isReturns && <Returns />}
         {isPrivacy && <Privacy />}
+        {isConfirmEmail && <ConfirmEmail auth={auth} token={confirmToken ?? null} />}
         {isPasswordReset && (
           <PasswordReset
             key={isForgotPassword ? 'forgot' : 'reset'}

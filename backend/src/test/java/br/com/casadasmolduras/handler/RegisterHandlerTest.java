@@ -21,7 +21,9 @@ import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +38,7 @@ class RegisterHandlerTest {
     private HttpClient client;
     private String baseUrl;
     private StubRepository repository;
+    private final List<RegisteredUser> welcomed = new ArrayList<>();
 
     @BeforeEach
     void startServer() throws Exception {
@@ -44,7 +47,7 @@ class RegisterHandlerTest {
         server.createContext(
                 "/api/auth/register",
                 new RegisterHandler(
-                        new RegistrationService(repository, new PasswordHasher()),
+                        new RegistrationService(repository, new PasswordHasher(), welcomed::add),
                         new AuthThrottle(Clock.systemUTC(), false)));
         server.start();
         baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
@@ -73,7 +76,10 @@ class RegisterHandlerTest {
         assertEquals("Cliente de Teste", user.get("name").getAsString());
         assertEquals("cliente@exemplo.test", user.get("email").getAsString());
         assertEquals("CUSTOMER", user.get("role").getAsString());
-        assertEquals(4, user.size());
+        assertEquals(5, user.size());
+        assertFalse(user.get("emailVerified").getAsBoolean());
+        assertEquals(1, welcomed.size());
+        assertEquals("cliente@exemplo.test", welcomed.getFirst().email());
         assertFalse(response.body().contains(PASSWORD));
         assertFalse(response.body().contains(repository.lastHash));
         assertFalse(response.headers().firstValue("Set-Cookie").isPresent());
@@ -291,7 +297,7 @@ class RegisterHandlerTest {
             lastHash = passwordHash;
             assertTrue(passwordHash.startsWith("$argon2id$"));
             if (users.containsKey(email)) throw new EmailAlreadyRegisteredException();
-            var user = new RegisteredUser(users.size() + 1, name, email, "CUSTOMER");
+            var user = new RegisteredUser(users.size() + 1, name, email, "CUSTOMER", false);
             users.put(email, user);
             return user;
         }

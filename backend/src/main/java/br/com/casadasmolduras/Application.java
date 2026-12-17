@@ -3,6 +3,7 @@ package br.com.casadasmolduras;
 import br.com.casadasmolduras.config.AuthSettings;
 import br.com.casadasmolduras.config.CheckoutSettings;
 import br.com.casadasmolduras.config.DatabaseConnection;
+import br.com.casadasmolduras.config.EmailVerificationSettings;
 import br.com.casadasmolduras.config.MailSettings;
 import br.com.casadasmolduras.config.PasswordResetSettings;
 import br.com.casadasmolduras.config.PaymentSettings;
@@ -15,6 +16,7 @@ import br.com.casadasmolduras.handler.CatalogAdminHandler;
 import br.com.casadasmolduras.handler.CategoryHandler;
 import br.com.casadasmolduras.handler.CounterSaleHandler;
 import br.com.casadasmolduras.handler.CustomOrderHandler;
+import br.com.casadasmolduras.handler.EmailVerificationHandler;
 import br.com.casadasmolduras.handler.HealthHandler;
 import br.com.casadasmolduras.handler.InventoryHandler;
 import br.com.casadasmolduras.handler.OrderHandler;
@@ -42,6 +44,7 @@ import br.com.casadasmolduras.repository.CategoryRepository;
 import br.com.casadasmolduras.repository.CounterSaleRepository;
 import br.com.casadasmolduras.repository.CustomOrderPaymentRepository;
 import br.com.casadasmolduras.repository.CustomOrderRepository;
+import br.com.casadasmolduras.repository.EmailVerificationRepository;
 import br.com.casadasmolduras.repository.InventoryRepository;
 import br.com.casadasmolduras.repository.MercadoPagoRefunds;
 import br.com.casadasmolduras.repository.OrderRepository;
@@ -58,6 +61,7 @@ import br.com.casadasmolduras.repository.UserRepository;
 import br.com.casadasmolduras.security.AuthThrottle;
 import br.com.casadasmolduras.security.PasswordHasher;
 import br.com.casadasmolduras.service.AuthenticationService;
+import br.com.casadasmolduras.service.EmailVerificationService;
 import br.com.casadasmolduras.service.MercadoPagoCheckout;
 import br.com.casadasmolduras.service.PasswordResetService;
 import br.com.casadasmolduras.service.RegistrationService;
@@ -112,9 +116,16 @@ public class Application {
 
         var hasher = new PasswordHasher();
         var throttle = AuthThrottle.fromEnvironment(Clock.systemUTC());
+        var mailer = mailer();
+        var verification = new EmailVerificationService(
+                new EmailVerificationRepository(),
+                mailer,
+                EmailVerificationSettings.fromEnvironment(),
+                Executors.newVirtualThreadPerTaskExecutor());
         server.createContext(
                 "/api/auth/register",
-                new RegisterHandler(new RegistrationService(new UserRepository(), hasher), throttle));
+                new RegisterHandler(
+                        new RegistrationService(new UserRepository(), hasher, verification::welcome), throttle));
 
         var authentication =
                 new AuthenticationService(new UserRepository(), new SessionRepository(), hasher, Clock.systemUTC());
@@ -125,7 +136,10 @@ public class Application {
         server.createContext("/api/auth/logout", authHandler);
         server.createContext(
                 "/api/auth/password-reset",
-                new PasswordResetHandler(passwordResetService(hasher), authSettings, throttle));
+                new PasswordResetHandler(passwordResetService(hasher, mailer), authSettings, throttle));
+        server.createContext(
+                "/api/auth/email-verification",
+                new EmailVerificationHandler(verification, guard, authSettings, throttle));
 
         var checkoutSettings = CheckoutSettings.fromEnvironment();
         var orders = new OrderRepository(checkoutSettings);
@@ -203,11 +217,14 @@ public class Application {
             System.setProperty("sun.net.httpserver.maxRspTime", "60");
     }
 
-    private static PasswordResetService passwordResetService(PasswordHasher hasher) {
+    private static Mailer mailer() {
         var mailSettings = MailSettings.fromEnvironment();
-        Mailer mailer = mailSettings.transport() == MailSettings.Transport.SMTP
+        return mailSettings.transport() == MailSettings.Transport.SMTP
                 ? new SmtpMailer(mailSettings, Clock.systemDefaultZone())
                 : new OutboxMailer(mailSettings.outbox(), mailSettings.from(), Clock.systemDefaultZone());
+    }
+
+    private static PasswordResetService passwordResetService(PasswordHasher hasher, Mailer mailer) {
         return new PasswordResetService(
                 new UserRepository(),
                 new PasswordResetRepository(),

@@ -27,6 +27,7 @@ class QuoteHandlerTest {
 
     static class Auth extends AuthenticationService {
         String role = "CUSTOMER";
+        boolean verified = true;
 
         Auth() {
             super(new UserRepository(), new SessionRepository(), new PasswordHasher(), Clock.systemUTC());
@@ -35,8 +36,19 @@ class QuoteHandlerTest {
         @Override
         public RegisteredUser currentUser(String token) {
             if (!TOKEN.equals(token)) throw new AuthenticationException();
-            return new RegisteredUser(7, "Cliente", "cliente@exemplo.test", role);
+            return new RegisteredUser(7, "Cliente", "cliente@exemplo.test", role, verified);
         }
+    }
+
+    @Test
+    void unverifiedEmailCannotRequestQuoteButStillSeesTheList() throws Exception {
+        auth.verified = false;
+        var response = send(
+                PATH, "POST", BODY, true, "Idempotency-Key", UUID.randomUUID().toString());
+        assertEquals(403, response.statusCode());
+        assertTrue(response.body().contains("EMAIL_NOT_VERIFIED"));
+        assertTrue(response.body().contains("cliente@exemplo.test"));
+        assertEquals(200, send(PATH, "GET", "", true).statusCode());
     }
 
     HttpServer server;

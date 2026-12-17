@@ -62,7 +62,9 @@ public class OrderHandler extends ApiHandler {
                 return;
             }
             Methods.require(exchange, "GET", "POST");
-            long userId = guard.requireUser(exchange, true).id();
+            var user = guard.requireUser(exchange, true);
+            user.requireVerifiedEmail();
+            long userId = user.id();
             var key = Idempotency.key(exchange);
             var body = parse(exchange, true);
             var result = orders.create(userId, body.request(), body.reviewHash(), key);

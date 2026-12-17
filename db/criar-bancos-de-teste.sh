@@ -14,6 +14,7 @@ bancos=(
     checkout_test
     counter_sales_test
     custom_orders_test
+    email_verification_test
     inventory_test
     mercado_pago_test
     password_reset_test

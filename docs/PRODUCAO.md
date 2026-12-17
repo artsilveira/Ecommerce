@@ -51,6 +51,8 @@ Pensado para um servidor Linux (Ubuntu ou Debian) com JDK 25, PostgreSQL 18 e Ca
 | TRUST_PROXY | true | O limite de tentativas usa o IP do cliente que o Caddy repassa em X-Forwarded-For |
 | APP_HOST | 127.0.0.1 | O backend só aceita conexões do próprio servidor |
 | DB_URL | com `?sslmode=verify-full` se o banco estiver em outra máquina | Conexão com o banco cifrada |
+| PASSWORD_RESET_URL | https:// mais o domínio + `/#reset-password/` | Link enviado no email de redefinição de senha |
+| EMAIL_CONFIRMATION_URL | https:// mais o domínio + `/#confirm-email/` | Link enviado no email de confirmação do cadastro |
 | STORE_DEMO | false | Tira os avisos de demonstração e exige os dados do vendedor |
 | STORE_LEGAL_NAME | razão social ou nome completo de quem vende | Exigido pelo Decreto 7.962/2013 no rodapé e nas políticas |
 | STORE_DOCUMENT | CNPJ ou CPF de quem vende | Idem; o backend confere os dígitos e formata |

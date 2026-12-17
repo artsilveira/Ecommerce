@@ -21,7 +21,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class OrderHandlerTest {
-    static final String TOKEN = SessionTokens.create();
+    static final String TOKEN = SessionTokens.create(), UNVERIFIED = SessionTokens.create();
     static final String BODY =
             "{\"items\":[{\"variantId\":1,\"quantity\":2}],\"fulfillmentMethod\":\"PICKUP\",\"recipientName\":\" Cliente \"}";
     static final String REVIEW = "a".repeat(64);
@@ -31,6 +31,8 @@ class OrderHandlerTest {
                     new UserRepository(), new SessionRepository(), new PasswordHasher(), Clock.systemUTC()) {
                 @Override
                 public RegisteredUser currentUser(String token) {
+                    if (UNVERIFIED.equals(token))
+                        return new RegisteredUser(8, "Nova", "nova@exemplo.test", "CUSTOMER", false);
                     if (!TOKEN.equals(token)) throw new AuthenticationException();
                     return new RegisteredUser(7, "Cliente", "cliente@exemplo.test", "CUSTOMER");
                 }
@@ -68,6 +70,23 @@ class OrderHandlerTest {
                 builder.method(method, HttpRequest.BodyPublishers.ofString(body))
                         .build(),
                 HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    void unverifiedEmailReviewsButCannotPlaceOrder() throws Exception {
+        String body = BODY.substring(0, BODY.length() - 1) + ",\"reviewHash\":\"" + REVIEW + "\"}";
+        var created = client.send(
+                HttpRequest.newBuilder(URI.create(base + "/api/orders"))
+                        .header("Content-Type", "application/json")
+                        .header("Cookie", "casa_session=" + UNVERIFIED)
+                        .header("X-CSRF-Token", SessionTokens.csrfToken(UNVERIFIED))
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .POST(HttpRequest.BodyPublishers.ofString(body))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(403, created.statusCode());
+        assertTrue(created.body().contains("EMAIL_NOT_VERIFIED"));
+        assertEquals(0, orders.userId);
     }
 
     @Test
