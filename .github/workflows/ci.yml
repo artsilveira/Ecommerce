@@ -71,6 +71,10 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - name: Arquivos com nomes que só diferem em maiúsculas
+        run: |
+          repetidos=$(git -C .. ls-files | sed 's/\.[^./]*$//' | sort -f | uniq -di)
+          if [ -n "$repetidos" ]; then echo "$repetidos"; exit 1; fi
       - run: npm ci
       - run: npm run format:check
       - run: npm run build
