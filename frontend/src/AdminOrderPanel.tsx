@@ -7,7 +7,7 @@ import { OrderError, orderDate, orderRequest, orderStatus, postOptions, useOrder
 import { clearTransitionKey, transitionKey } from './admin'
 import type { AdminOrderDetail, AdminOrderPage, AdminTransition } from './admin'
 import { RefundList } from './SupportPages'
-import type { PaymentAlert } from './paymentAlerts'
+import type { PaymentAlert } from './paymentAlertKinds'
 import { clearStoredKey, storedKey } from './support'
 
 function AdminList({ userId }: { userId: number }) {

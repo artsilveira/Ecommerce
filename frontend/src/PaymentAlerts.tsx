@@ -4,8 +4,8 @@ import type { Auth } from './auth'
 import { AccountGate } from './Checkout'
 import { currency } from './api'
 import { OrderError, orderDate, orderRequest, postOptions, useOrderData } from './orders'
-import { alertKinds } from './paymentAlerts'
-import type { PaymentAlert } from './paymentAlerts'
+import { alertKinds } from './paymentAlertKinds'
+import type { PaymentAlert } from './paymentAlertKinds'
 
 function Resolve({ auth, alert, onResolved }: { auth: Auth; alert: PaymentAlert; onResolved: () => void }) {
   const [resolution, setResolution] = useState('')
