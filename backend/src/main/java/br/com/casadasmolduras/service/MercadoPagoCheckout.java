@@ -7,6 +7,7 @@ import br.com.casadasmolduras.payment.MercadoPagoApi;
 import br.com.casadasmolduras.repository.CustomOrderPaymentRepository;
 import br.com.casadasmolduras.repository.CustomOrderRepository;
 import br.com.casadasmolduras.repository.OrderRepository;
+import br.com.casadasmolduras.repository.PaymentAlertRepository;
 import br.com.casadasmolduras.repository.PaymentRepository;
 import java.io.IOException;
 import java.sql.SQLException;
@@ -30,6 +31,7 @@ public class MercadoPagoCheckout {
     private final OrderRepository orders;
     private final CustomOrderPaymentRepository customPayments;
     private final CustomOrderRepository customOrders;
+    private final PaymentAlertRepository alerts;
     private final String siteUrl;
 
     public MercadoPagoCheckout(
@@ -38,12 +40,14 @@ public class MercadoPagoCheckout {
             OrderRepository orders,
             CustomOrderPaymentRepository customPayments,
             CustomOrderRepository customOrders,
+            PaymentAlertRepository alerts,
             String siteUrl) {
         this.api = api;
         this.payments = payments;
         this.orders = orders;
         this.customPayments = customPayments;
         this.customOrders = customOrders;
+        this.alerts = alerts;
         this.siteUrl = siteUrl;
     }
 
@@ -110,8 +114,27 @@ public class MercadoPagoCheckout {
         Optional<Long> orderId = orderId(payment.externalReference());
         Optional<CustomReference> custom = customReference(payment.externalReference());
         if (orderId.isEmpty() && custom.isEmpty()) return;
+        PaymentAlertRepository.Target target = orderId.isPresent()
+                ? PaymentAlertRepository.Target.order(orderId.get())
+                : PaymentAlertRepository.Target.customOrder(custom.get().orderId());
+        if ("refunded".equals(payment.status()) || "charged_back".equals(payment.status())) {
+            alerts.reversed(target, payment.id(), payment.status(), payment.amount());
+            return;
+        }
         Optional<PaymentRepository.ProviderPayment> outcome = outcome(payment);
-        if (outcome.isEmpty()) return;
+        if (outcome.isEmpty()) {
+            if ("approved".equals(payment.status()))
+                alerts.unsupported(
+                        target,
+                        payment.id(),
+                        payment.amount(),
+                        "Pagamento " + payment.id() + " do Mercado Pago foi aprovado "
+                                + (!"BRL".equals(payment.currency())
+                                        ? "em moeda " + payment.currency()
+                                        : "com a forma " + payment.paymentType())
+                                + ", que a loja não registra. Estorne pelo painel do Mercado Pago.");
+            return;
+        }
         if (orderId.isPresent()) payments.record(orderId.get(), outcome.get());
         else customPayments.record(custom.get().orderId(), custom.get().installment(), outcome.get());
     }
@@ -140,16 +163,9 @@ public class MercadoPagoCheckout {
             default -> null;
         };
         if (status == null) return Optional.empty();
-        if (!"BRL".equals(payment.currency())) {
-            LOGGER.severe("Pagamento " + payment.id() + " do Mercado Pago em moeda " + payment.currency() + ".");
-            return Optional.empty();
-        }
+        if (!"BRL".equals(payment.currency())) return Optional.empty();
         String method = method(payment);
-        if (method == null) {
-            LOGGER.severe("Pagamento " + payment.id() + " do Mercado Pago com forma desconhecida: "
-                    + payment.paymentType() + ".");
-            return Optional.empty();
-        }
+        if (method == null) return Optional.empty();
         String failure = null;
         if (status.equals("DECLINED")) {
             String detail =

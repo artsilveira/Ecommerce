@@ -19,6 +19,7 @@ import br.com.casadasmolduras.handler.HealthHandler;
 import br.com.casadasmolduras.handler.InventoryHandler;
 import br.com.casadasmolduras.handler.OrderHandler;
 import br.com.casadasmolduras.handler.PasswordResetHandler;
+import br.com.casadasmolduras.handler.PaymentAlertHandler;
 import br.com.casadasmolduras.handler.PaymentHandler;
 import br.com.casadasmolduras.handler.PaymentProviderHandler;
 import br.com.casadasmolduras.handler.ProductHandler;
@@ -45,6 +46,7 @@ import br.com.casadasmolduras.repository.InventoryRepository;
 import br.com.casadasmolduras.repository.MercadoPagoRefunds;
 import br.com.casadasmolduras.repository.OrderRepository;
 import br.com.casadasmolduras.repository.PasswordResetRepository;
+import br.com.casadasmolduras.repository.PaymentAlertRepository;
 import br.com.casadasmolduras.repository.PaymentRepository;
 import br.com.casadasmolduras.repository.ProductRepository;
 import br.com.casadasmolduras.repository.ProposalRepository;
@@ -130,6 +132,7 @@ public class Application {
         var payments = new PaymentRepository(orders, paymentGateway);
         var customOrders = new CustomOrderRepository(checkoutSettings);
         var customOrderPayments = new CustomOrderPaymentRepository(paymentGateway);
+        var paymentAlerts = new PaymentAlertRepository();
         var mercadoPago = paymentSettings.mercadoPago();
         var checkout = mercadoPago == null
                 ? null
@@ -139,6 +142,7 @@ public class Application {
                         orders,
                         customOrderPayments,
                         customOrders,
+                        paymentAlerts,
                         mercadoPago.siteUrl());
         var paymentHandler = new PaymentHandler(payments, guard, checkout);
         server.createContext(
@@ -148,6 +152,7 @@ public class Application {
         server.createContext("/api/checkout", orderHandler);
         server.createContext("/api/orders", ordersRouter(orderHandler, paymentHandler));
         server.createContext("/api/admin/orders", new AdminOrderHandler(new AdminOrderRepository(orders), guard));
+        server.createContext("/api/admin/payment-alerts", new PaymentAlertHandler(paymentAlerts, guard));
         server.createContext("/api/admin/inventory", new InventoryHandler(new InventoryRepository(), guard));
         server.createContext("/api/admin/catalog", new CatalogAdminHandler(new CatalogAdminRepository(), guard));
         server.createContext("/api/admin/counter-sales", new CounterSaleHandler(new CounterSaleRepository(), guard));

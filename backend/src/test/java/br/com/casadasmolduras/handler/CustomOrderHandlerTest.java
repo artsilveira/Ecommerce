@@ -389,7 +389,7 @@ class CustomOrderHandlerTest {
     @Test
     void mercadoPagoModeStartsAndSyncsInsteadOfSimulating() throws Exception {
         List<String> calls = new ArrayList<>();
-        var checkout = new MercadoPagoCheckout(null, null, null, payments, orders, "http://127.0.0.1:5173") {
+        var checkout = new MercadoPagoCheckout(null, null, null, payments, orders, null, "http://127.0.0.1:5173") {
             @Override
             public String startCustom(long userId, long orderId) {
                 calls.add("start " + userId + " " + orderId);

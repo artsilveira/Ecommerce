@@ -7,6 +7,7 @@ import { OrderError, orderDate, orderRequest, orderStatus, postOptions, useOrder
 import { clearTransitionKey, transitionKey } from './admin'
 import type { AdminOrderDetail, AdminOrderPage, AdminTransition } from './admin'
 import { RefundList } from './SupportPages'
+import type { PaymentAlert } from './paymentAlerts'
 import { clearStoredKey, storedKey } from './support'
 
 function AdminList({ userId }: { userId: number }) {
@@ -469,6 +470,21 @@ function AdminDetails({ auth, id }: { auth: Auth; id: string }) {
   )
 }
 
+function OpenAlerts({ userId }: { userId: number }) {
+  const alerts = useOrderData<PaymentAlert[]>('/api/admin/payment-alerts?status=OPEN', userId)
+  if (!alerts.data?.length) return null
+  return (
+    <p role="status" className="form-warning mt-6">
+      {alerts.data.length === 1
+        ? '1 pagamento precisa de atenção.'
+        : `${alerts.data.length} pagamentos precisam de atenção.`}{' '}
+      <a className="text-link" href="#admin/payment-alerts">
+        Ver alertas de pagamento →
+      </a>
+    </p>
+  )
+}
+
 export default function AdminOrderPanel({ auth, id }: { auth: Auth; id?: string }) {
   const title = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
@@ -484,6 +500,7 @@ export default function AdminOrderPanel({ auth, id }: { auth: Auth; id?: string 
       <h1 ref={title} tabIndex={-1} className="display-title mt-3 text-4xl">
         {id ? `Gerenciar pedido #${id}` : 'Pedidos da loja'}
       </h1>
+      {auth.session?.user.role === 'ADMIN' && !id && <OpenAlerts userId={auth.session.user.id} />}
       {auth.session?.user.role === 'ADMIN' && (
         <a className="text-link mt-5 mr-6 inline-block" href="#admin/catalog">
           Catálogo de produtos →
@@ -512,6 +529,11 @@ export default function AdminOrderPanel({ auth, id }: { auth: Auth; id?: string 
       {auth.session?.user.role === 'ADMIN' && (
         <a className="text-link mt-5 ml-6 inline-block" href="#admin/support">
           Solicitações de atendimento →
+        </a>
+      )}
+      {auth.session?.user.role === 'ADMIN' && (
+        <a className="text-link mt-5 ml-6 inline-block" href="#admin/payment-alerts">
+          Alertas de pagamento →
         </a>
       )}
       {auth.status !== 'authenticated' ? (
