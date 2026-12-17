@@ -160,8 +160,9 @@ public class PaymentRepository {
                     }
                 }
                 try (PreparedStatement statement = connection.prepareStatement(
-                        "SELECT 1 FROM public.payment_attempts WHERE provider = 'MERCADO_PAGO' AND provider_payment_id = ?")) {
+                        "SELECT 1 FROM public.payment_attempts WHERE provider = 'MERCADO_PAGO' AND provider_payment_id = ? UNION ALL SELECT 1 FROM public.payment_alerts WHERE provider_payment_id = ?")) {
                     statement.setString(1, payment.id());
+                    statement.setString(2, payment.id());
                     try (ResultSet result = statement.executeQuery()) {
                         if (result.next()) {
                             connection.commit();
@@ -169,13 +170,22 @@ public class PaymentRepository {
                         }
                     }
                 }
+                boolean approved = payment.status().equals("APPROVED");
                 if (payment.amount().compareTo(total) != 0) {
+                    if (approved)
+                        PaymentAlertRepository.raise(
+                                connection,
+                                "AMOUNT_MISMATCH",
+                                payment.id(),
+                                PaymentAlertRepository.Target.order(orderId),
+                                null,
+                                payment.amount(),
+                                "Pagamento " + payment.id() + " do Mercado Pago foi aprovado com valor "
+                                        + payment.amount() + ", diferente do total " + total + " do pedido #"
+                                        + orderId + ". Estorne pelo painel do Mercado Pago.");
                     connection.commit();
-                    LOGGER.severe("Pagamento " + payment.id() + " do Mercado Pago tem valor " + payment.amount()
-                            + ", diferente do total do pedido " + orderId + ". Confira no painel do Mercado Pago.");
                     return false;
                 }
-                boolean approved = payment.status().equals("APPROVED");
                 List<long[]> quantities = List.of();
                 if (approved) {
                     boolean paid;
@@ -187,10 +197,17 @@ public class PaymentRepository {
                         }
                     }
                     if (paid || !status.equals("PENDING_PAYMENT")) {
+                        PaymentAlertRepository.raise(
+                                connection,
+                                paid ? "DUPLICATE_PAYMENT" : "ORDER_CLOSED",
+                                payment.id(),
+                                PaymentAlertRepository.Target.order(orderId),
+                                null,
+                                payment.amount(),
+                                "Pagamento " + payment.id() + " do Mercado Pago foi aprovado, mas o pedido #"
+                                        + orderId + (paid ? " já estava pago por outro pagamento" : " está " + status)
+                                        + ". Estorne pelo painel do Mercado Pago.");
                         connection.commit();
-                        LOGGER.severe("Pagamento " + payment.id() + " do Mercado Pago foi aprovado, mas o pedido "
-                                + orderId + " está " + (paid ? "pago por outro pagamento" : status)
-                                + ". Estorne pelo painel do Mercado Pago.");
                         return false;
                     }
                     quantities = lockItems(connection, orderId);

@@ -546,10 +546,17 @@ class CustomOrderRepositoryIntegrationTest {
         }
     }
 
+    static final PaymentAlertRepository alerts = new PaymentAlertRepository() {
+        @Override
+        protected Connection open() throws SQLException {
+            return app();
+        }
+    };
+
     static final AtomicLong NEXT_PAYMENT = new AtomicLong(System.currentTimeMillis() * 1000);
 
     static MercadoPagoCheckout checkout(FakeMercadoPago api) {
-        return new MercadoPagoCheckout(api, null, null, payments, orders, "http://127.0.0.1:5173");
+        return new MercadoPagoCheckout(api, null, null, payments, orders, alerts, "http://127.0.0.1:5173");
     }
 
     @Test
@@ -612,6 +619,13 @@ class CustomOrderRepositoryIntegrationTest {
                         "SELECT count(*) FROM custom_order_payments WHERE custom_order_id=? AND provider='MERCADO_PAGO' AND status='APPROVED'",
                         id));
         assertEquals("COMPLETED", move(id, "READY_FOR_PICKUP", "COMPLETED").status());
+        assertEquals(
+                List.of("AMOUNT_MISMATCH", "DUPLICATE_PAYMENT", "DUPLICATE_PAYMENT"),
+                alerts.list(false).stream()
+                        .filter(a -> Long.valueOf(id).equals(a.customOrderId()))
+                        .sorted(Comparator.comparingLong(PaymentAlert::id))
+                        .map(PaymentAlert::kind)
+                        .toList());
     }
 
     @Test

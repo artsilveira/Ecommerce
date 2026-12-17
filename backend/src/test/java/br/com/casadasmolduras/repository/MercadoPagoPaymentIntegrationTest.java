@@ -40,8 +40,14 @@ class MercadoPagoPaymentIntegrationTest {
         }
     };
     static final FakeApi api = new FakeApi();
+    static final PaymentAlertRepository alerts = new PaymentAlertRepository() {
+        @Override
+        protected Connection open() throws SQLException {
+            return db.app();
+        }
+    };
     static final MercadoPagoCheckout checkout =
-            new MercadoPagoCheckout(api, payments, orders, null, null, "http://127.0.0.1:5173");
+            new MercadoPagoCheckout(api, payments, orders, null, null, alerts, "http://127.0.0.1:5173");
     static final long RUN = System.currentTimeMillis() * 1000;
     static long ana, bruno, product;
 
@@ -256,6 +262,97 @@ class MercadoPagoPaymentIntegrationTest {
         assertTrue(payments.list(ana, cancelled.id()).isEmpty());
         assertEquals(4, number("SELECT stock_quantity FROM product_variants WHERE id=?", item));
         assertEquals(0, number("SELECT reserved_quantity FROM product_variants WHERE id=?", item));
+        checkout.sync(ana, cheap.id());
+        checkout.notified(String.valueOf(RUN + 3004));
+        assertEquals("AMOUNT_MISMATCH", alert(3001));
+        assertEquals("DUPLICATE_PAYMENT", alert(3003));
+        assertEquals("ORDER_CLOSED", alert(3004));
+        assertEquals(
+                1,
+                number("SELECT count(*) FROM payment_alerts WHERE provider_payment_id=?", String.valueOf(RUN + 3004)));
+        assertEquals(
+                cancelled.id(),
+                number("SELECT order_id FROM payment_alerts WHERE provider_payment_id=?", String.valueOf(RUN + 3004)));
+    }
+
+    static String alert(long payment) throws SQLException {
+        return text(
+                "SELECT string_agg(kind, ',') FROM payment_alerts WHERE provider_payment_id=?",
+                String.valueOf(RUN + payment));
+    }
+
+    @Test
+    void reversedAndUnsupportedPaymentsBecomeAlertsTheStoreResolves() throws Exception {
+        var order = buy(ana, variant(3));
+        api.payments.add(paid("8001", order.id(), "approved", "89.90"));
+        checkout.notified(String.valueOf(RUN + 8001));
+        String payment = String.valueOf(RUN + 8001);
+        api.payments.removeIf(p -> p.id().equals(payment));
+        api.payments.add(new MercadoPagoApi.Payment(
+                payment,
+                "charged_back",
+                "reimbursed",
+                "pedido-" + order.id(),
+                new BigDecimal("89.90"),
+                "BRL",
+                "credit_card",
+                "visa"));
+        checkout.notified(payment);
+        checkout.notified(payment);
+        assertEquals("PAYMENT_REVERSED", alert(8001));
+        assertEquals("CONFIRMED", orders.find(ana, order.id()).status());
+
+        long refunded = paidAndCancelled("8002");
+        String other = String.valueOf(RUN + 8002);
+        long refundedOrder = number(
+                "SELECT a.order_id FROM refunds r JOIN payment_attempts a ON a.id=r.payment_attempt_id WHERE r.id=?",
+                refunded);
+        api.payments.removeIf(p -> p.id().equals(other));
+        api.payments.add(new MercadoPagoApi.Payment(
+                other,
+                "refunded",
+                "refunded",
+                "pedido-" + refundedOrder,
+                new BigDecimal("89.90"),
+                "BRL",
+                "credit_card",
+                "visa"));
+        checkout.notified(other);
+        assertNull(alert(8002));
+
+        var dollars = buy(bruno, variant(1));
+        api.payments.add(new MercadoPagoApi.Payment(
+                String.valueOf(RUN + 8003),
+                "approved",
+                "accredited",
+                "pedido-" + dollars.id(),
+                new BigDecimal("89.90"),
+                "USD",
+                "credit_card",
+                "visa"));
+        checkout.sync(bruno, dollars.id());
+        assertEquals("UNSUPPORTED_PAYMENT", alert(8003));
+        assertEquals("PENDING_PAYMENT", orders.find(bruno, dollars.id()).status());
+
+        long id = number("SELECT id FROM payment_alerts WHERE provider_payment_id=?", payment);
+        assertTrue(alerts.list(false).stream().anyMatch(a -> a.id() == id));
+        var resolved = alerts.resolve(ana, id, "Contestação respondida no painel.");
+        assertEquals("Ana", resolved.resolvedBy());
+        assertNotNull(resolved.resolvedAt());
+        assertTrue(alerts.list(false).stream().noneMatch(a -> a.id() == id));
+        assertTrue(alerts.list(true).stream().anyMatch(a -> a.id() == id));
+        assertEquals(
+                "PAYMENT_ALERT_RESOLVED",
+                assertThrows(ApiException.class, () -> alerts.resolve(ana, id, "De novo."))
+                        .code());
+        assertEquals(
+                "PAYMENT_ALERT_NOT_FOUND",
+                assertThrows(ApiException.class, () -> alerts.resolve(ana, Long.MAX_VALUE, "Nada."))
+                        .code());
+        assertEquals(
+                0,
+                number(
+                        "SELECT CASE WHEN has_table_privilege('ecommerce_app','public.payment_alerts','DELETE') OR has_column_privilege('ecommerce_app','public.payment_alerts','detail','UPDATE') THEN 1 ELSE 0 END"));
     }
 
     @Test
@@ -353,6 +450,10 @@ class MercadoPagoPaymentIntegrationTest {
         assertEquals("DECLINED", text("SELECT status FROM refunds WHERE id=?", refused));
         assertEquals(
                 "Mercado Pago recusou o estorno (400)", text("SELECT failure_code FROM refunds WHERE id=?", refused));
+        assertEquals("REFUND_DECLINED", alert(6001));
+        assertEquals(
+                refused,
+                number("SELECT refund_id FROM payment_alerts WHERE provider_payment_id=?", String.valueOf(RUN + 6001)));
 
         long panel = paidAndCancelled("6002");
         String payment = String.valueOf(RUN + 6002);

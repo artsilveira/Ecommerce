@@ -24,7 +24,7 @@ Reembolso de um pagamento feito pelo Mercado Pago (cancelamento pela loja ou dec
 
 Cada pagamento do Mercado Pago vira no máximo uma linha em payment_attempts (provider MERCADO_PAGO, provider_payment_id único), então notificações repetidas e consultas na volta não duplicam nada. A aprovação usa a mesma transação do pagamento simulado: confirma o pedido, baixa o estoque, registra os movimentos SALE e o histórico.
 
-O pagamento não é registrado, e o log mostra um erro com o número dele para estorno manual no painel do Mercado Pago, quando:
+Um pagamento aprovado não é registrado, e vira um alerta de pagamento para a loja estornar pelo painel do Mercado Pago (ver Alertas de pagamento), quando:
 
 - o valor é diferente do total do pedido;
 - o pedido já foi cancelado ou expirou;
@@ -41,7 +41,7 @@ A parcela em aberto é paga do mesmo jeito, com uma referência por parcela: enc
 
 As duas exigem sessão, CSRF e corpo vazio; encomenda de outro cliente recebe 404 e encomenda sem parcela em aberto recebe 409 CUSTOM_ORDER_NOT_PAYABLE. A volta do Mercado Pago é SITE_URL/pagamento/encomenda/{id}. Nesse modo a rota de pagamento simulado da encomenda responde 404.
 
-Cada pagamento vira no máximo uma linha em custom_order_payments (provider MERCADO_PAGO, provider_payment_id único). O sinal aprovado inicia a produção e o saldo aprovado libera a encomenda, na mesma transação e com o mesmo histórico do pagamento simulado. O pagamento não é registrado, e o log mostra um erro para estorno manual, quando o valor é diferente da parcela ou quando a encomenda não está mais aguardando aquela parcela (cancelada, ou parcela já paga por outro pagamento).
+Cada pagamento vira no máximo uma linha em custom_order_payments (provider MERCADO_PAGO, provider_payment_id único). O sinal aprovado inicia a produção e o saldo aprovado libera a encomenda, na mesma transação e com o mesmo histórico do pagamento simulado. Um pagamento aprovado não é registrado, e vira um alerta de pagamento, quando o valor é diferente da parcela ou quando a encomenda não está mais aguardando aquela parcela (cancelada, ou parcela já paga por outro pagamento).
 
 ## Estornos
 
@@ -57,19 +57,34 @@ A cada 15 segundos o backend pega os reembolsos pendentes que já podem ser tent
 | Erro 400, 404, 409 ou 422 | Consulta o pagamento: se já está refunded (estorno feito no painel), APPROVED; senão DECLINED |
 | Falha de rede, 401, 429 ou 5xx | Continua PENDING, com o erro em last_error |
 
-Cada nova tentativa espera o dobro da anterior, começando em 1 minuto e parando em 6 horas. DECLINED deixa um erro no log com o número do pagamento: nesse caso o estorno é feito pelo painel do Mercado Pago. Cliente e loja veem o reembolso como Em processamento, Concluído ou Recusado.
+Cada nova tentativa espera o dobro da anterior, começando em 1 minuto e parando em 6 horas. DECLINED abre um alerta de pagamento: nesse caso o estorno é feito pelo painel do Mercado Pago. Cliente e loja veem o reembolso como Em processamento, Concluído ou Recusado.
 
 Os estornos só rodam com PAYMENT_MODE=MERCADO_PAGO. Pagamentos simulados continuam com reembolso simulado, aprovado na hora.
+
+## Alertas de pagamento
+
+Tudo que precisa de uma ação da loja fica em payment_alerts e aparece em Administração → Alertas de pagamento (#admin/payment-alerts). A lista de pedidos da administração avisa quantos estão pendentes. O log continua com uma linha SEVERE na criação de cada alerta.
+
+| Tipo | Quando |
+| --- | --- |
+| AMOUNT_MISMATCH | Pagamento aprovado com valor diferente do pedido ou da parcela |
+| ORDER_CLOSED | Pagamento aprovado depois do cancelamento ou da expiração |
+| DUPLICATE_PAYMENT | Pedido ou parcela já pagos por outro pagamento |
+| UNSUPPORTED_PAYMENT | Pagamento aprovado em outra moeda ou com forma que a loja não registra |
+| PAYMENT_REVERSED | Pagamento registrado como aprovado ficou refunded ou charged_back no Mercado Pago sem reembolso da loja |
+| REFUND_DECLINED | Estorno automático recusado |
+
+Cada combinação de tipo, pagamento e reembolso gera um alerta só, então notificações repetidas não duplicam. Um pagamento que já gerou alerta nunca é registrado depois, mesmo que a encomenda chegue à parcela que ele pagaria. A loja resolve pelo painel do Mercado Pago e marca o alerta como resolvido com uma descrição do que foi feito (POST /api/admin/payment-alerts/{id}/resolve, 1 a 500 caracteres). GET /api/admin/payment-alerts?status=OPEN ou RESOLVED lista os 100 mais recentes. As duas rotas exigem ADMIN; o POST exige CSRF.
 
 GET /api/payments/settings informa ao site qual modo está ativo ({"provider":"MERCADO_PAGO"} ou SIMULATED).
 
 ## Banco
 
-db/004-pagamento-mercado-pago.sql adiciona provider e provider_payment_id em payment_attempts, a forma de pagamento WALLET (saldo do Mercado Pago) e as permissões de INSERT dessas colunas. db/005-encomendas-mercado-pago.sql faz o mesmo em custom_order_payments. db/006-estorno-mercado-pago.sql adiciona em refunds a situação PENDING e as colunas provider, provider_refund_id, attempts, last_error, next_attempt_at e updated_at, troca os índices de um reembolso aprovado por pagamento para contar também os pendentes e dá a ecommerce_app UPDATE só nessas colunas de processamento.
+db/004-pagamento-mercado-pago.sql adiciona provider e provider_payment_id em payment_attempts, a forma de pagamento WALLET (saldo do Mercado Pago) e as permissões de INSERT dessas colunas. db/005-encomendas-mercado-pago.sql faz o mesmo em custom_order_payments. db/006-estorno-mercado-pago.sql adiciona em refunds a situação PENDING e as colunas provider, provider_refund_id, attempts, last_error, next_attempt_at e updated_at, troca os índices de um reembolso aprovado por pagamento para contar também os pendentes e dá a ecommerce_app UPDATE só nessas colunas de processamento. db/007-alertas-de-pagamento.sql cria payment_alerts, com UPDATE só nas colunas de resolução.
 
 ## Teste no PC
 
-1. Aplicar db/004, db/005 e db/006 no banco da loja como proprietário.
+1. Aplicar db/004 a db/007 no banco da loja como proprietário.
 2. No IntelliJ, em Run > Edit Configurations > Environment variables: PAYMENT_MODE=MERCADO_PAGO, MERCADOPAGO_ACCESS_TOKEN com o Access Token de teste e SITE_URL=http://127.0.0.1:5173. Reiniciar Application.
 3. Em Suas integrações > Contas de teste, criar uma conta de teste do tipo Comprador (país Brasil) e anotar o User ID.
 4. Numa janela anônima, fazer um pedido com retirada e clicar em "Pagar com Mercado Pago".

@@ -13,6 +13,7 @@ import AdminOrderPanel from './AdminOrderPanel'
 import InventoryPanel from './InventoryPanel'
 import CatalogAdmin from './CatalogAdmin'
 import CounterSalePanel from './CounterSalePanel'
+import PaymentAlerts from './PaymentAlerts'
 import Quotes from './QuotePages'
 import Orders from './OrderPages'
 import CustomOrders from './CustomOrderPages'
@@ -471,7 +472,9 @@ export default function App() {
   const counterSaleId = /^#admin\/counter-sales\/([1-9][0-9]*)$/.exec(hash)?.[1]
   const counterSaleCreate = hash === '#admin/counter-sales/new'
   const isCounterSales = hash === '#admin/counter-sales' || counterSaleCreate || Boolean(counterSaleId)
+  const isPaymentAlerts = hash === '#admin/payment-alerts'
   const isAdmin =
+    isPaymentAlerts ||
     hash === '#admin/orders' ||
     Boolean(adminOrderId) ||
     isInventory ||
@@ -647,6 +650,8 @@ export default function App() {
           />
         ) : isQuoteRoute ? (
           <Quotes auth={auth} id={adminQuotes ? adminQuoteId : quoteId} admin={adminQuotes} create={createQuote} />
+        ) : isPaymentAlerts ? (
+          <PaymentAlerts auth={auth} />
         ) : isCounterSales ? (
           <CounterSalePanel auth={auth} id={counterSaleId} create={counterSaleCreate} />
         ) : isCatalog ? (

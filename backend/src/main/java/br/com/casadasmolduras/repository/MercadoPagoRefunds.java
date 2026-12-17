@@ -17,7 +17,15 @@ public class MercadoPagoRefunds {
     private static final int BATCH = 20;
     private static final long MAX_DELAY_SECONDS = 6 * 60 * 60;
 
-    private record Due(long id, BigDecimal amount, UUID key, String refundId, int attempts, String paymentId) {}
+    private record Due(
+            long id,
+            BigDecimal amount,
+            UUID key,
+            String refundId,
+            int attempts,
+            String paymentId,
+            Long orderId,
+            Long customOrderId) {}
 
     record Outcome(String status, String refundId, String failure, String error) {
         static Outcome approved(String refundId) {
@@ -60,6 +68,19 @@ public class MercadoPagoRefunds {
                 }
                 Outcome outcome = attempt(due);
                 save(connection, due, outcome);
+                if (outcome.status().equals("DECLINED") && due.paymentId() != null)
+                    PaymentAlertRepository.raise(
+                            connection,
+                            "REFUND_DECLINED",
+                            due.paymentId(),
+                            due.orderId() != null
+                                    ? PaymentAlertRepository.Target.order(due.orderId())
+                                    : PaymentAlertRepository.Target.customOrder(due.customOrderId()),
+                            due.id(),
+                            due.amount(),
+                            "Reembolso #" + due.id() + " de " + due.amount() + " não foi estornado: "
+                                    + outcome.failure() + ". Faça o estorno do pagamento " + due.paymentId()
+                                    + " pelo painel do Mercado Pago.");
                 connection.commit();
                 log(due, outcome);
                 return true;
@@ -73,7 +94,8 @@ public class MercadoPagoRefunds {
     private static Due next(Connection connection) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement("""
             SELECT r.id, r.amount, r.idempotency_key, r.provider_refund_id, r.attempts,
-                   coalesce(a.provider_payment_id, c.provider_payment_id) AS payment_id
+                   coalesce(a.provider_payment_id, c.provider_payment_id) AS payment_id,
+                   a.order_id, c.custom_order_id
             FROM public.refunds r
             LEFT JOIN public.payment_attempts a ON a.id = r.payment_attempt_id
             LEFT JOIN public.custom_order_payments c ON c.id = r.custom_order_payment_id
@@ -90,7 +112,9 @@ public class MercadoPagoRefunds {
                         result.getObject("idempotency_key", UUID.class),
                         result.getString("provider_refund_id"),
                         result.getInt("attempts"),
-                        result.getString("payment_id"));
+                        result.getString("payment_id"),
+                        result.getObject("order_id", Long.class),
+                        result.getObject("custom_order_id", Long.class));
             }
         }
     }
@@ -150,14 +174,10 @@ public class MercadoPagoRefunds {
     }
 
     private static void log(Due due, Outcome outcome) {
-        switch (outcome.status()) {
-            case "APPROVED" -> LOGGER.info("Reembolso #" + due.id() + " estornado pelo Mercado Pago.");
-            case "DECLINED" ->
-                LOGGER.severe("Reembolso #" + due.id() + " não foi estornado: " + outcome.failure()
-                        + ". Faça o estorno do pagamento " + due.paymentId() + " pelo painel do Mercado Pago.");
-            default ->
-                LOGGER.warning("Reembolso #" + due.id() + " continua pendente: " + outcome.error()
-                        + ". Nova tentativa em " + delay(due.attempts()) / 60 + " min.");
-        }
+        if (outcome.status().equals("APPROVED"))
+            LOGGER.info("Reembolso #" + due.id() + " estornado pelo Mercado Pago.");
+        else if (outcome.status().equals("PENDING"))
+            LOGGER.warning("Reembolso #" + due.id() + " continua pendente: " + outcome.error() + ". Nova tentativa em "
+                    + delay(due.attempts()) / 60 + " min.");
     }
 }
