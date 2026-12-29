@@ -16,6 +16,7 @@ import java.util.*;
 
 public class OrderRepository {
     public static final int MAX_PENDING_ORDERS = 3;
+    public static final int MAX_ORDERS_PER_HOUR = 10;
     private final CheckoutSettings settings;
 
     public record Creation(OrderDetail order, boolean replayed) {}
@@ -435,6 +436,18 @@ public class OrderRepository {
                             "PENDING_ORDERS_LIMIT",
                             "Você já tem " + MAX_PENDING_ORDERS
                                     + " pedidos aguardando pagamento. Pague ou cancele um deles antes de criar outro.");
+            }
+        }
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT count(*) FROM public.orders WHERE user_id = ? AND created_at > CURRENT_TIMESTAMP - interval '1 hour'")) {
+            statement.setLong(1, userId);
+            try (ResultSet result = statement.executeQuery()) {
+                result.next();
+                if (result.getInt(1) >= MAX_ORDERS_PER_HOUR)
+                    throw new ApiException(
+                            429,
+                            "TOO_MANY_ORDERS",
+                            "Você criou muitos pedidos na última hora. Tente de novo mais tarde ou fale com a loja.");
             }
         }
     }

@@ -87,6 +87,7 @@ class CustomOrderRepositoryIntegrationTest {
     }
 
     static long quote(long user) throws SQLException {
+        sql("UPDATE quotes SET created_at=created_at-interval '2 days'");
         return quotes.create(
                         user,
                         UUID.randomUUID(),

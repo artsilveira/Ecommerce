@@ -33,6 +33,18 @@ class QuoteRepositoryIntegrationTest {
                 "INSERT INTO users(name,email,password_hash) VALUES ('Other customer','quote2@exemplo.test','hash') RETURNING id");
     }
 
+    @BeforeEach
+    void forgetRecentQuotes() throws SQLException {
+        age();
+    }
+
+    static void age() throws SQLException {
+        try (var c = owner();
+                var s = c.prepareStatement("UPDATE quotes SET created_at=created_at-interval '2 days'")) {
+            s.execute();
+        }
+    }
+
     static QuoteRequest request() {
         return new QuoteRequest(
                 "FRAME", new BigDecimal("30"), new BigDecimal("40.00"), "INTERNAL", " Preto ", true, " Arte física. ");
@@ -117,8 +129,20 @@ class QuoteRepositoryIntegrationTest {
     }
 
     @Test
+    void customerCannotRequestMoreThanFiveQuotesPerDay() throws Exception {
+        for (int i = 0; i < QuoteRepository.MAX_QUOTES_PER_DAY; i++)
+            quotes.create(customer, UUID.randomUUID(), request());
+        UUID key = UUID.randomUUID();
+        business("TOO_MANY_QUOTES", () -> quotes.create(customer, key, request()));
+        assertEquals(0, number("SELECT count(*) FROM quotes WHERE idempotency_key=?", key));
+    }
+
+    @Test
     void paginationIsolationAndFiltersAreAppliedBeforeLimit() throws Exception {
-        for (int i = 0; i < 22; i++) quotes.create(other, UUID.randomUUID(), request());
+        for (int i = 0; i < 22; i++) {
+            quotes.create(other, UUID.randomUUID(), request());
+            age();
+        }
         var first = quotes.listForCustomer(other, new QuoteFilter(1, "RECEIVED"));
         var second = quotes.listForCustomer(other, new QuoteFilter(2, "RECEIVED"));
         assertEquals(20, first.items().size());

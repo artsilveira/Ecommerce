@@ -24,16 +24,25 @@ class AttemptLimiterTest {
     }
 
     @Test
-    void recordedFailuresBlockOnlyAfterTheLimitAndClearResets() {
-        var clock = new MutableClock();
-        var limiter = new AttemptLimiter(3, Duration.ofMinutes(15), clock);
-        for (int failure = 0; failure < 3; failure++) {
-            assertEquals(Duration.ZERO, limiter.blockedFor("cliente@exemplo.test"));
-            limiter.record("cliente@exemplo.test");
-        }
-        assertEquals(Duration.ofMinutes(15), limiter.blockedFor("cliente@exemplo.test"));
+    void clearResetsTheWindow() {
+        var limiter = new AttemptLimiter(1, Duration.ofMinutes(15), new MutableClock());
+        assertEquals(Duration.ZERO, limiter.acquire("cliente@exemplo.test"));
+        assertEquals(Duration.ofMinutes(15), limiter.acquire("cliente@exemplo.test"));
         limiter.clear("cliente@exemplo.test");
-        assertEquals(Duration.ZERO, limiter.blockedFor("cliente@exemplo.test"));
+        assertEquals(Duration.ZERO, limiter.acquire("cliente@exemplo.test"));
+    }
+
+    @Test
+    void concurrentAttemptsNeverPassTheLimit() throws Exception {
+        var limiter = new AttemptLimiter(10, Duration.ofMinutes(15), new MutableClock());
+        var passed = new java.util.concurrent.atomic.AtomicInteger();
+        try (var executor = java.util.concurrent.Executors.newFixedThreadPool(16)) {
+            for (int i = 0; i < 200; i++)
+                executor.execute(() -> {
+                    if (limiter.acquire("cliente@exemplo.test").isZero()) passed.incrementAndGet();
+                });
+        }
+        assertEquals(10, passed.get());
     }
 
     @Test

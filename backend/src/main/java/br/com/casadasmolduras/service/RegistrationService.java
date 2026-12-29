@@ -1,5 +1,6 @@
 package br.com.casadasmolduras.service;
 
+import br.com.casadasmolduras.exception.EmailAlreadyRegisteredException;
 import br.com.casadasmolduras.model.RegisterRequest;
 import br.com.casadasmolduras.model.RegisteredUser;
 import br.com.casadasmolduras.repository.UserRepository;
@@ -20,6 +21,7 @@ public class RegistrationService {
     }
 
     public RegisteredUser register(RegisterRequest request) throws SQLException {
+        if (repository.findCredentialsByEmail(request.email()).isPresent()) throw new EmailAlreadyRegisteredException();
         String hash = passwordHasher.hash(request.password());
         RegisteredUser user = repository.createCustomer(request.name(), request.email(), hash);
         registered.accept(user);

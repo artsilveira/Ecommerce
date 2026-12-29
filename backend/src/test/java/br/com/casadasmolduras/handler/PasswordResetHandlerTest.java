@@ -95,7 +95,7 @@ class PasswordResetHandlerTest {
         EmailMessage email = outbox.sent.getFirst();
         assertEquals(USER.email(), email.to());
         assertTrue(email.subject().contains("Redefinição de senha"));
-        assertTrue(email.body().contains("Olá, Cliente Teste."));
+        assertTrue(email.body().startsWith("Olá.\n"));
         assertTrue(email.body().contains("30 minutos"));
         String token = token(email);
         assertTrue(tokens.entries.containsKey(SessionTokens.hash(token)));

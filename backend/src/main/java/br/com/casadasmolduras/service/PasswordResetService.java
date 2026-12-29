@@ -80,12 +80,12 @@ public class PasswordResetService {
         RegisteredUser user = credentials.get().user();
         String token = SessionTokens.create();
         if (!tokens.create(user.id(), SessionTokens.hash(token), settings.validity(), settings.hourlyLimit())) return;
-        mailer.send(new EmailMessage(
-                user.email(), "Redefinição de senha — Casa das Molduras", body(user.name(), settings.link(token))));
+        mailer.send(
+                new EmailMessage(user.email(), "Redefinição de senha — Casa das Molduras", body(settings.link(token))));
     }
 
-    private String body(String name, String link) {
-        return "Olá, " + name + ".\n\n"
+    private String body(String link) {
+        return "Olá.\n\n"
                 + "Recebemos um pedido para redefinir a senha da sua conta na Casa das Molduras.\n\n"
                 + "Para criar uma nova senha, acesse o link abaixo em até "
                 + settings.validity().toMinutes() + " minutos:\n"

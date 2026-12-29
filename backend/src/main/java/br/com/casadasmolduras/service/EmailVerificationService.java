@@ -76,12 +76,12 @@ public class EmailVerificationService {
     }
 
     private void send(RegisteredUser user, String token) throws IOException {
-        mailer.send(new EmailMessage(
-                user.email(), "Confirme seu email — Casa das Molduras", body(user.name(), settings.link(token))));
+        mailer.send(
+                new EmailMessage(user.email(), "Confirme seu email — Casa das Molduras", body(settings.link(token))));
     }
 
-    private String body(String name, String link) {
-        return "Olá, " + name + ".\n\n"
+    private String body(String link) {
+        return "Olá.\n\n"
                 + "Sua conta na Casa das Molduras foi criada. Para confirmar que este email é seu, acesse o link abaixo em até "
                 + settings.validity().toHours() + " horas:\n"
                 + link + "\n\n"

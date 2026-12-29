@@ -2,19 +2,25 @@ package br.com.casadasmolduras.security;
 
 import br.com.casadasmolduras.exception.TooManyAttemptsException;
 import com.sun.net.httpserver.HttpExchange;
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Arrays;
 
 public final class AuthThrottle {
     private final AttemptLimiter loginsByAddress;
-    private final AttemptLimiter loginFailuresByEmail;
+    private final AttemptLimiter loginsByEmailAndAddress;
+    private final AttemptLimiter loginsByEmail;
     private final AttemptLimiter registrationsByAddress;
     private final AttemptLimiter passwordResetsByAddress;
     private final boolean trustProxy;
 
     public AuthThrottle(Clock clock, boolean trustProxy) {
         this.loginsByAddress = new AttemptLimiter(30, Duration.ofMinutes(15), clock);
-        this.loginFailuresByEmail = new AttemptLimiter(10, Duration.ofMinutes(15), clock);
+        this.loginsByEmailAndAddress = new AttemptLimiter(10, Duration.ofMinutes(15), clock);
+        this.loginsByEmail = new AttemptLimiter(100, Duration.ofMinutes(15), clock);
         this.registrationsByAddress = new AttemptLimiter(10, Duration.ofHours(1), clock);
         this.passwordResetsByAddress = new AttemptLimiter(10, Duration.ofMinutes(15), clock);
         this.trustProxy = trustProxy;
@@ -32,16 +38,14 @@ public final class AuthThrottle {
         check(loginsByAddress.acquire(address(exchange)));
     }
 
-    public void loginAllowedFor(String email) {
-        check(loginFailuresByEmail.blockedFor(email));
+    public void loginAttempt(HttpExchange exchange, String email) {
+        check(loginsByEmailAndAddress.acquire(email + " " + address(exchange)));
+        check(loginsByEmail.acquire(email));
     }
 
-    public void loginFailed(String email) {
-        loginFailuresByEmail.record(email);
-    }
-
-    public void loginSucceeded(String email) {
-        loginFailuresByEmail.clear(email);
+    public void loginSucceeded(HttpExchange exchange, String email) {
+        loginsByEmailAndAddress.clear(email + " " + address(exchange));
+        loginsByEmail.clear(email);
     }
 
     public void registrationAttempt(HttpExchange exchange) {
@@ -57,10 +61,27 @@ public final class AuthThrottle {
             String forwarded = exchange.getRequestHeaders().getFirst("X-Forwarded-For");
             if (forwarded != null && !forwarded.isBlank()) {
                 String[] hops = forwarded.split(",");
-                return hops[hops.length - 1].strip();
+                return network(hops[hops.length - 1].strip());
             }
         }
-        return exchange.getRemoteAddress().getAddress().getHostAddress();
+        return network(exchange.getRemoteAddress().getAddress());
+    }
+
+    static String network(String address) {
+        if (!address.contains(":") || !address.matches("[0-9A-Fa-f:.]+")) return address;
+        try {
+            return network(InetAddress.getByName(address));
+        } catch (UnknownHostException exception) {
+            return address;
+        }
+    }
+
+    private static String network(InetAddress address) {
+        if (!(address instanceof Inet6Address)) return address.getHostAddress();
+        byte[] bytes = Arrays.copyOf(address.getAddress(), 8);
+        StringBuilder prefix = new StringBuilder();
+        for (int i = 0; i < 8; i += 2) prefix.append(String.format("%02x%02x:", bytes[i], bytes[i + 1]));
+        return prefix.append(":/64").toString();
     }
 
     private static void check(Duration wait) {

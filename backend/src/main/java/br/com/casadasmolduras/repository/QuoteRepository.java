@@ -8,6 +8,8 @@ import java.time.OffsetDateTime;
 import java.util.*;
 
 public class QuoteRepository {
+    public static final int MAX_QUOTES_PER_DAY = 5;
+
     public record Creation(QuoteDetail quote, boolean replayed) {}
 
     private static final String SELECT = """
@@ -36,6 +38,7 @@ public class QuoteRepository {
                     connection.commit();
                     return new Creation(existing, true);
                 }
+                ensureDailyLimit(connection, userId);
                 long id;
                 try (PreparedStatement statement = connection.prepareStatement("""
                     INSERT INTO public.quotes
@@ -170,6 +173,27 @@ public class QuoteRepository {
                         result.getLong("user_id"),
                         result.getString("customer_name"),
                         result.getString("customer_email")));
+    }
+
+    private static void ensureDailyLimit(Connection connection, long userId) throws SQLException {
+        try (PreparedStatement statement =
+                connection.prepareStatement("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))")) {
+            statement.setString(1, "quotes:" + userId);
+            statement.executeQuery().close();
+        }
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT count(*) FROM public.quotes WHERE user_id = ? AND created_at > CURRENT_TIMESTAMP - interval '1 day'")) {
+            statement.setLong(1, userId);
+            try (ResultSet result = statement.executeQuery()) {
+                result.next();
+                if (result.getInt(1) >= MAX_QUOTES_PER_DAY)
+                    throw new ApiException(
+                            429,
+                            "TOO_MANY_QUOTES",
+                            "Você já pediu " + MAX_QUOTES_PER_DAY
+                                    + " orçamentos nas últimas 24 horas. Aguarde a resposta da loja ou fale com ela pelos contatos do site.");
+            }
+        }
     }
 
     private static void lockKey(Connection connection, long userId, UUID key) throws SQLException {
