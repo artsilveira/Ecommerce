@@ -165,6 +165,10 @@ Na tela de login, Esqueci minha senha envia um link válido por 30 minutos e de 
 
 Ao se cadastrar, a pessoa recebe um link válido por 48 horas. Até confirmar, entra na conta normalmente mas não fecha pedido nem pede orçamento, e Minha conta mostra o botão Reenviar link. Contas antigas ficam confirmadas pelo script [db/008-confirmacao-de-email.sql](db/008-confirmacao-de-email.sql). Contrato em [docs/EMAIL-CONFIRMATION.md](docs/EMAIL-CONFIRMATION.md).
 
+## Avisos para a loja
+
+Quando um pedido é pago, uma encomenda recebe sinal ou saldo, ou chega um pedido de orçamento ou uma solicitação de atendimento, a loja recebe um email com os detalhes e o link para o painel. Vai para STORE_NOTIFICATION_EMAIL ou, sem ela, para o endereço de MAIL_FROM. Ativação local: executar [db/009-avisos-para-a-loja.sql](db/009-avisos-para-a-loja.sql) como proprietário. Detalhes em [docs/EMAIL.md](docs/EMAIL.md).
+
 ## Limites de tentativas e limpeza
 
 Login aceita 30 requisições por endereço a cada 15 minutos e bloqueia o email por 15 minutos depois de 10 senhas erradas; um login correto zera a contagem. Cadastro aceita 10 requisições por endereço por hora e redefinição de senha, 10 a cada 15 minutos. O excesso responde 429 TOO_MANY_ATTEMPTS com Retry-After. No máximo 8 cálculos de senha rodam ao mesmo tempo; quando todos estão ocupados por mais de 5 segundos, a resposta é 503 SERVER_BUSY. Os contadores ficam em memória e recomeçam quando Application reinicia. Atrás de um proxy reverso que acrescenta X-Forwarded-For, defina TRUST_PROXY=true para contar pelo endereço do cliente.

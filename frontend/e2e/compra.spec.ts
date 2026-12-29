@@ -5,8 +5,24 @@ import path from 'node:path'
 
 const senha = 'Moldura de cedro na varanda azul'
 
+const pasta = path.join(import.meta.dirname, '..', 'test-results', 'outbox')
+
+async function emailCom(texto: string) {
+  await expect
+    .poll(
+      async () => {
+        for (const arquivo of await readdir(pasta).catch(() => [])) {
+          const conteudo = await readFile(path.join(pasta, arquivo), 'utf8')
+          if (conteudo.includes(texto)) return conteudo
+        }
+        return ''
+      },
+      { timeout: 60_000 },
+    )
+    .toContain(texto)
+}
+
 async function linkDeConfirmacao(email: string) {
-  const pasta = path.join(import.meta.dirname, '..', 'test-results', 'outbox')
   let link: string | undefined
   await expect
     .poll(
@@ -60,6 +76,7 @@ async function fecharPedido(page: Page) {
 }
 
 test('cliente cria conta, compra com retirada e paga', async ({ page }) => {
+  test.setTimeout(120_000)
   await criarConta(page)
   await fecharPedido(page)
   await page.getByRole('button', { name: 'Simular pagamento', exact: true }).click()
@@ -68,6 +85,9 @@ test('cliente cria conta, compra com retirada e paga', async ({ page }) => {
 
   await page.reload()
   await expect(page.getByRole('status').filter({ hasText: /^Confirmado$/ })).toBeVisible()
+
+  const numero = /\d+/.exec((await page.getByRole('heading', { name: /^Pedido #\d+$/ }).textContent()) ?? '')?.[0]
+  await emailCom(`O pedido #${numero} foi pago e já pode ser separado.`)
 })
 
 test('cliente cancela pedido pendente e a reserva volta ao estoque', async ({ page }) => {

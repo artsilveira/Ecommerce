@@ -22,6 +22,7 @@ bancos=(
     quotes_test
     retention_test
     sessions_test
+    store_notifications_test
     support_requests_test
 )
 

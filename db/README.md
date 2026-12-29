@@ -12,6 +12,7 @@ Os scripts desta pasta recriam a estrutura do banco casa_das_molduras do zero: t
 | 006-estorno-mercado-pago.sql | Reembolso pendente (PENDING) com tentativas, para o estorno automático pelo Mercado Pago |
 | 007-alertas-de-pagamento.sql | Tabela payment_alerts: pagamentos e estornos do Mercado Pago que precisam de uma ação da loja |
 | 008-confirmacao-de-email.sql | Coluna users.email_verified_at (contas existentes ficam confirmadas) e tabela email_verification_tokens com os links de confirmação |
+| 009-avisos-para-a-loja.sql | Tabela store_notifications: emails para a loja sobre pedidos pagos, sinal e saldo de encomendas, orçamentos e atendimentos (o que já existia fica marcado como avisado) |
 
 Os scripts antigos de docs/*.sql já estão incluídos em 001-esquema-inicial.sql e ficam só como histórico.
 
