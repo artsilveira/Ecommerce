@@ -56,7 +56,7 @@ function SaleList({ auth }: { auth: Auth }) {
                       <h2 className="display-title mt-3 text-2xl">{currency(sale.total)}</h2>
                       <p className="mt-3 text-sm">
                         {paymentNames[sale.paymentMethod] ?? sale.paymentMethod} · {sale.unitCount} unidades em{' '}
-                        {sale.itemCount} itens
+                        {sale.itemCount} {sale.itemCount === 1 ? 'item' : 'itens'}
                       </p>
                       <p className="mt-2 text-sm">
                         {sale.customerName ? `Cliente: ${sale.customerName} · ` : ''}Registrada por {sale.performerName}
@@ -243,8 +243,8 @@ function NewSale({ auth }: { auth: Auth }) {
       <section className="notice mt-8">
         <p className="font-semibold">Venda pendente de confirmação</p>
         <p className="mt-3 text-sm">
-          {pending.body.items.length} itens · {currency(pending.body.expectedTotal)} ·{' '}
-          {paymentNames[pending.body.paymentMethod]}
+          {pending.body.items.length} {pending.body.items.length === 1 ? 'item' : 'itens'} ·{' '}
+          {currency(pending.body.expectedTotal)} · {paymentNames[pending.body.paymentMethod]}
         </p>
         <p className="mt-3 text-sm">
           A resposta do servidor não chegou. Recupere o resultado antes de montar outra venda; a mesma confirmação será
@@ -264,7 +264,7 @@ function NewSale({ auth }: { auth: Auth }) {
     <>
       <form className="filter-panel mt-8 flex flex-wrap items-end gap-5" onSubmit={(event) => void search(event)}>
         <label className="filter-label flex-1">
-          Buscar produto ou SKU
+          Buscar produto, cor ou código
           <input
             className="field"
             type="search"
@@ -304,7 +304,7 @@ function NewSale({ auth }: { auth: Auth }) {
             ))}
           </ul>
         ) : (
-          <p className="notice mt-6">Nenhuma variação encontrada.</p>
+          <p className="notice mt-6">Nenhum produto encontrado. Tente uma palavra só, como a cor ou o nome.</p>
         ))}
       <form className="admin-card mt-8" onSubmit={(event) => void confirm(event)} aria-labelledby="sale-title">
         <h2 id="sale-title" className="display-title text-2xl">

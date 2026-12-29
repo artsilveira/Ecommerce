@@ -436,7 +436,7 @@ function ProductFields({
           />
         </label>
         <label className="filter-label sm:col-span-2">
-          Endereço do produto (slug)
+          Endereço do produto no site
           <input
             className="field"
             required
@@ -449,7 +449,7 @@ function ProductFields({
             }}
           />
           <span className="text-xs text-stone-600">
-            Letras minúsculas, números e hífens. Exemplo: moldura-classica-preta.
+            Preenchido sozinho a partir do nome. Só mude se quiser outro endereço.
           </span>
         </label>
         <label className="filter-label sm:col-span-2">
@@ -610,7 +610,7 @@ function VariantRow({
     heightCm: String(variant.heightCm),
     reference: variant.measurementReference,
     finish: variant.finish,
-    price: String(variant.price),
+    price: Number(variant.price).toFixed(2).replace('.', ','),
     active: variant.active,
   })
   const [busy, setBusy] = useState(false)
@@ -713,7 +713,7 @@ function NewVariant({
     let body: object
     try {
       if (!/^[A-Z0-9]+(-[A-Z0-9]+)*$/.test(values.sku) || values.sku.length > 80)
-        throw new Error('Informe o SKU com letras maiúsculas, números e hífens. Exemplo: CLASSICA-30X40-PRETA.')
+        throw new Error('Informe o código do modelo com letras, números e hífens. Exemplo: CLASSICA-30X40-PRETA.')
       if (!/^(0|[1-9][0-9]{0,6})$/.test(values.initialStock) || Number(values.initialStock) > 1000000)
         throw new Error('Informe o estoque inicial como número inteiro de 0 a 1000000.')
       body = { sku: values.sku, initialStock: Number(values.initialStock), ...variantBody(values) }
@@ -752,12 +752,12 @@ function NewVariant({
         Nova variação
       </h3>
       <p className="mt-3 text-sm text-stone-600">
-        O SKU não pode ser alterado depois. O estoque inicial gera uma movimentação no histórico; depois, use Ajustar
-        estoque.
+        O código serve para achar este modelo no estoque e no balcão, e não muda depois. Para mudar a quantidade mais
+        tarde, use Ajustar estoque.
       </p>
       <fieldset disabled={busy} className="mt-5 grid gap-4 border-0 p-0 sm:grid-cols-2">
         <label className="filter-label">
-          SKU
+          Código do modelo (ex.: DOURADA-30X40)
           <input
             className="field"
             required

@@ -338,7 +338,7 @@ function DecisionForm({
   const [decision, setDecision] = useState<'RESOLVED' | 'REJECTED'>('RESOLVED')
   const [resolution, setResolution] = useState('')
   const [refund, setRefund] = useState(false)
-  const [restock, setRestock] = useState(false)
+  const [restock, setRestock] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const submitting = useRef(false)
@@ -446,12 +446,12 @@ function DecisionForm({
               value={decision}
               onChange={(event) => setDecision(event.target.value as 'RESOLVED' | 'REJECTED')}
             >
-              <option value="RESOLVED">Resolver</option>
-              <option value="REJECTED">Recusar</option>
+              <option value="RESOLVED">Atender o pedido do cliente</option>
+              <option value="REJECTED">Recusar o pedido do cliente</option>
             </select>
           </div>
           <label className="filter-label">
-            Resolução
+            Resposta para o cliente
             <textarea
               className="field min-h-24"
               required
@@ -469,20 +469,25 @@ function DecisionForm({
                 disabled={!refundable}
                 onChange={(event) => setRefund(event.target.checked)}
               />
-              Reembolsar pagamentos aprovados ({currency(Math.max(0, request.target.paid - request.target.refunded))})
+              Devolver o dinheiro ao cliente ({currency(Math.max(0, request.target.paid - request.target.refunded))})
             </label>
           )}
-          {decision === 'RESOLVED' && refund && restockAllowed && (
+          {decision === 'RESOLVED' && restockAllowed && (
             <label className="flex items-center gap-3 text-sm">
-              <input type="checkbox" checked={restock} onChange={(event) => setRestock(event.target.checked)} />
-              Devolver as peças ao estoque vendável
+              <input
+                type="checkbox"
+                checked={refund && restock}
+                disabled={!refund}
+                onChange={(event) => setRestock(event.target.checked)}
+              />
+              Colocar as peças de volta no estoque para vender de novo
             </label>
           )}
           {decision === 'RESOLVED' && refund && (
             <p className="text-sm text-stone-600">
               {request.target.status === 'COMPLETED'
-                ? 'O item continua concluído e o reembolso fica registrado.'
-                : 'O reembolso cancela o item e registra o motivo no histórico.'}
+                ? 'O pedido continua concluído e a devolução do dinheiro fica registrada.'
+                : 'Devolver o dinheiro também cancela o pedido.'}
               {request.requestType === 'DAMAGE' ? ' Peças avariadas não voltam ao estoque automaticamente.' : ''}
             </p>
           )}
@@ -641,7 +646,7 @@ export default function Support({
     : create
       ? 'Abrir solicitação'
       : admin
-        ? 'Solicitações de atendimento'
+        ? 'Cancelamentos e reclamações'
         : 'Atendimento'
   return (
     <main className="shell py-10 md:py-16">

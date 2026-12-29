@@ -81,7 +81,7 @@ async function setup(page: Page, role = 'ADMIN') {
 }
 async function build(page: Page) {
   await page.goto('/#admin/counter-sales/new')
-  await page.getByLabel('Buscar produto ou SKU').fill('moldura')
+  await page.getByLabel('Buscar produto, cor ou código').fill('moldura')
   await page.getByRole('button', { name: 'Buscar' }).click()
   await page.getByRole('button', { name: 'Adicionar ESSENTIAL-BLACK' }).click()
   await page.getByRole('button', { name: 'Adicionar MIRROR-ROUND' }).click()

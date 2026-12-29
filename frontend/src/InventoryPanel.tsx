@@ -10,15 +10,15 @@ function StockNumbers({ item }: { item: InventoryItem }) {
   return (
     <dl className="inventory-counts mt-5">
       <div>
-        <dt>Físico</dt>
+        <dt>Na loja</dt>
         <dd>{item.stockQuantity}</dd>
       </div>
       <div>
-        <dt>Reservado</dt>
+        <dt>Separado para pedidos</dt>
         <dd>{item.reservedQuantity}</dd>
       </div>
       <div>
-        <dt>Disponível</dt>
+        <dt>Livre para vender</dt>
         <dd>{item.availableQuantity}</dd>
       </div>
     </dl>
@@ -45,7 +45,7 @@ function InventoryList({ userId, onDenied }: { userId: number; onDenied: () => v
     <>
       <form className="filter-panel mt-8 flex flex-wrap items-end gap-5" onSubmit={filter}>
         <label className="filter-label flex-1">
-          Buscar SKU ou produto
+          Buscar produto, cor ou código
           <input
             className="field"
             type="search"
@@ -115,7 +115,7 @@ function InventoryList({ userId, onDenied }: { userId: number; onDenied: () => v
                 ))}
               </ul>
             ) : (
-              <p className="notice mt-6">Nenhuma variação encontrada para os filtros selecionados.</p>
+              <p className="notice mt-6">Nenhum produto encontrado com essa busca.</p>
             )}
             <nav aria-label="Paginação do estoque" className="mt-8 flex items-center justify-center gap-6">
               <button className="text-link py-3" disabled={page === 1} onClick={() => setPage((value) => value - 1)}>
@@ -268,8 +268,7 @@ function InventoryDetails({ auth, id }: { auth: Auth; id: string }) {
           Ajustar estoque físico
         </h2>
         <p className="mt-4 text-sm leading-relaxed text-stone-600">
-          Registre entradas ou saídas por conferência, perda ou correção. O ajuste soma ou subtrai unidades do estoque
-          atual e preserva as reservas existentes.
+          Use para peças que chegaram, quebraram ou foram contadas errado. As peças já separadas para pedidos não mudam.
         </p>
         {error && (
           <p role="alert" className="form-error mt-5">
@@ -333,8 +332,7 @@ function InventoryDetails({ auth, id }: { auth: Auth; id: string }) {
                 />
               </label>
               <p className="text-sm sm:col-span-2">
-                Operação: {direction === 'OUT' ? 'subtrair' : 'adicionar'} {quantity || '0'} unidades. A quantidade
-                final será validada no momento da confirmação.
+                Você vai {direction === 'OUT' ? 'tirar' : 'colocar'} {quantity || '0'} unidades.
               </p>
               <button className="button sm:col-span-2" type="submit">
                 {busy ? 'Registrando…' : 'Confirmar ajuste'}
@@ -389,7 +387,7 @@ export default function InventoryPanel({ auth, id }: { auth: Auth; id?: string }
       </a>
       <p className="eyebrow mt-8">Administração · Estoque</p>
       <h1 ref={title} tabIndex={-1} className="display-title mt-3 text-4xl">
-        {id ? 'Movimentações da variação' : 'Estoque da loja'}
+        {id ? 'Estoque deste modelo' : 'Estoque da loja'}
       </h1>
       {auth.status !== 'authenticated' ? (
         <AccountGate auth={auth} />

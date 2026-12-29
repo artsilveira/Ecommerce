@@ -28,6 +28,7 @@ function PublishForm({
   const [storageError, setStorageError] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [open, setOpen] = useState(data.quoteStatus !== 'RESPONDED')
   const submitting = useRef(false)
   useEffect(() => {
     try {
@@ -47,7 +48,7 @@ function PublishForm({
         components.some((row) => !row.description.trim()) ||
         !proposalTotal(components))
     ) {
-      setError('Confira as especificações, o prazo e os componentes de custo.')
+      setError('Confira a descrição, o prazo e os valores. Digite os valores como 180 ou 180,00.')
       return
     }
     submitting.current = true
@@ -58,7 +59,10 @@ function PublishForm({
         expectedRevision: data.latestRevision,
         specifications: specifications.trim(),
         productionDays: Number(days),
-        components: components.map((row) => ({ description: row.description.trim(), amount: row.amount })),
+        components: components.map((row) => ({
+          description: row.description.trim(),
+          amount: row.amount.trim().replace(',', '.'),
+        })),
       }
       if (!pending) saveProposal(session.user.id, id, request)
       setPending(request)
@@ -91,14 +95,22 @@ function PublishForm({
     }
   }
   const total = proposalTotal(components)
+  if (!open && !pending && !storageError)
+    return (
+      <div className="mt-6">
+        <button type="button" className="button" onClick={() => setOpen(true)}>
+          Mudar a proposta
+        </button>
+      </div>
+    )
   return (
     <section className="admin-card mt-6" aria-labelledby="publish-proposal">
       <h3 id="publish-proposal" className="display-title text-2xl">
         Publicar proposta
       </h3>
       <p className="mt-4 text-sm leading-relaxed text-stone-600">
-        Nova versão: {data.latestRevision + 1}. Validade após publicação: {data.validityDays} dias corridos. Sinal
-        previsto: {data.depositPercentage}% do total confirmado da encomenda.
+        {data.latestRevision > 0 ? `Esta será a proposta nº ${data.latestRevision + 1}. ` : ''}O cliente tem{' '}
+        {data.validityDays} dias para aceitar. Ele paga {data.depositPercentage}% de sinal para começar a produção.
       </p>
       {error && (
         <p role="alert" className="form-error mt-5">
@@ -129,7 +141,7 @@ function PublishForm({
         <form className="mt-6" onSubmit={(event) => void publish(event)}>
           <fieldset disabled={busy || Boolean(storageError)} className="grid gap-5 border-0 p-0">
             <label className="filter-label">
-              Especificações da proposta
+              O que será feito (o cliente vê este texto)
               <textarea
                 className="field min-h-32"
                 required
@@ -152,14 +164,13 @@ function PublishForm({
               />
             </label>
             <p className="text-sm text-stone-600">
-              O prazo começa após aprovação das especificações e confirmação do sinal. Dias úteis: segunda a sexta, sem
-              calendário de feriados nesta etapa.
+              Conta a partir do pagamento do sinal, de segunda a sexta. Feriados não são descontados.
             </p>
             <div className="grid gap-4">
               {components.map((row, index) => (
                 <div className="proposal-component" key={index}>
                   <label className="filter-label">
-                    Componente {index + 1}
+                    Item {index + 1} (ex.: moldura, vidro, impressão)
                     <input
                       className="field"
                       required
@@ -175,13 +186,14 @@ function PublishForm({
                     />
                   </label>
                   <label className="filter-label">
-                    Valor do componente {index + 1} (R$)
+                    Valor do item {index + 1} (R$)
                     <input
                       className="field"
                       inputMode="decimal"
-                      pattern="(0|[1-9][0-9]{0,9})([.][0-9]{1,2})?"
+                      pattern="\s*(0|[1-9][0-9]{0,9})([.,][0-9]{1,2})?\s*"
+                      title="Digite o valor como 180 ou 180,00"
                       required
-                      placeholder="0.00"
+                      placeholder="0,00"
                       value={row.amount}
                       onChange={(event) =>
                         setComponents((value) =>
@@ -195,7 +207,7 @@ function PublishForm({
                   <button
                     type="button"
                     className="text-link py-3"
-                    aria-label={`Remover componente ${index + 1}`}
+                    aria-label={`Remover item ${index + 1}`}
                     disabled={components.length === 1}
                     onClick={() => setComponents((value) => value.filter((_, position) => position !== index))}
                   >
@@ -204,24 +216,20 @@ function PublishForm({
                 </div>
               ))}
             </div>
-            <p className="text-xs text-stone-600">
-              Valores em reais com ponto e até duas casas decimais. O preço é a soma dos componentes, validada pelo
-              servidor.
-            </p>
+            <p className="text-sm text-stone-600">O preço final é a soma dos itens.</p>
             <button
               type="button"
               className="text-link justify-self-start py-3"
               disabled={components.length >= 20}
               onClick={() => setComponents((value) => [...value, { description: '', amount: '' }])}
             >
-              Adicionar componente
+              Adicionar outro item
             </button>
             <p className="text-lg font-semibold" role="status">
-              Preço de produção: {total ? currency(Number(total)) : 'A conferir'}
+              Preço da encomenda: {total ? currency(Number(total)) : 'preencha os valores'}
             </p>
             <p className="text-sm text-stone-600">
-              A proposta apresenta o preço de produção. Recebimento e taxa de entrega serão confirmados na aprovação da
-              encomenda.
+              A taxa de entrega, se houver, é combinada quando o cliente aceitar a proposta.
             </p>
             <button className="button" type="submit">
               {busy ? 'Publicando…' : 'Publicar proposta'}
@@ -297,7 +305,7 @@ export default function ProposalSection({
                           ? 'Versão anterior'
                           : proposal.expired
                             ? 'Validade encerrada'
-                            : 'Proposta vigente'}
+                            : 'Proposta atual'}
                       </p>
                     </div>
                     <p className="mt-5 whitespace-pre-wrap break-words text-sm leading-relaxed">
@@ -323,7 +331,7 @@ export default function ProposalSection({
                     <p className="mt-4 text-sm">
                       {proposal.productionDays} dias úteis de produção após aprovação e sinal.
                     </p>
-                    <p className="mt-3 text-sm">Percentual de sinal da encomenda: {proposal.depositPercentage}%.</p>
+                    <p className="mt-3 text-sm">Sinal para começar: {proposal.depositPercentage}% do valor.</p>
                     <p className="mt-3 text-sm">Válida até {orderDate(proposal.validUntil)}.</p>
                     <p className="mt-3 text-xs text-stone-600">
                       Publicada em {orderDate(proposal.createdAt)}

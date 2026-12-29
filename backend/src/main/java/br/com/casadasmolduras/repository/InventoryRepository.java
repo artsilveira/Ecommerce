@@ -24,19 +24,17 @@ public class InventoryRepository {
     }
 
     public InventoryPage list(InventoryFilter filter) throws SQLException {
+        List<String> words = filter.q() == null
+                ? List.of()
+                : Arrays.stream(filter.q().strip().split("\\s+")).limit(5).toList();
         String sql = ITEMS + " WHERE 1=1"
-                + (filter.q() == null
-                        ? ""
-                        : " AND (POSITION(LOWER(?) IN LOWER(v.sku)) > 0 OR POSITION(LOWER(?) IN LOWER(p.name)) > 0)")
+                + " AND POSITION(LOWER(?) IN LOWER(concat_ws(' ', p.name, v.finish, v.sku))) > 0".repeat(words.size())
                 + (filter.lowStock() ? " AND v.stock_quantity - v.reserved_quantity < 3" : "")
                 + " ORDER BY v.id LIMIT 21 OFFSET ?";
         try (Connection connection = open();
                 PreparedStatement statement = connection.prepareStatement(sql)) {
             int parameter = 1;
-            if (filter.q() != null) {
-                statement.setString(parameter++, filter.q());
-                statement.setString(parameter++, filter.q());
-            }
+            for (String word : words) statement.setString(parameter++, word);
             statement.setLong(parameter, (long) (filter.page() - 1) * 20);
             List<InventoryItem> items = new ArrayList<>();
             try (ResultSet result = statement.executeQuery()) {
