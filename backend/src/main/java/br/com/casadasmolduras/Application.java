@@ -32,6 +32,7 @@ import br.com.casadasmolduras.handler.QuoteHandler;
 import br.com.casadasmolduras.handler.RegisterHandler;
 import br.com.casadasmolduras.handler.StoreHandler;
 import br.com.casadasmolduras.handler.SupportRequestHandler;
+import br.com.casadasmolduras.handler.TwoFactorHandler;
 import br.com.casadasmolduras.handler.UploadedFileHandler;
 import br.com.casadasmolduras.http.SessionGuard;
 import br.com.casadasmolduras.mail.Mailer;
@@ -61,6 +62,7 @@ import br.com.casadasmolduras.repository.RetentionRepository;
 import br.com.casadasmolduras.repository.SessionRepository;
 import br.com.casadasmolduras.repository.StoreNotifications;
 import br.com.casadasmolduras.repository.SupportRequestRepository;
+import br.com.casadasmolduras.repository.TwoFactorRepository;
 import br.com.casadasmolduras.repository.UserRepository;
 import br.com.casadasmolduras.security.AuthThrottle;
 import br.com.casadasmolduras.security.PasswordHasher;
@@ -135,8 +137,9 @@ public class Application {
                 new RegisterHandler(
                         new RegistrationService(new UserRepository(), hasher, verification::welcome), throttle));
 
-        var authentication =
-                new AuthenticationService(new UserRepository(), new SessionRepository(), hasher, Clock.systemUTC());
+        var twoFactor = new TwoFactorRepository();
+        var authentication = new AuthenticationService(
+                new UserRepository(), new SessionRepository(), twoFactor, hasher, Clock.systemUTC());
         var guard = new SessionGuard(authentication, authSettings);
         AuthHandler authHandler = new AuthHandler(authentication, authSettings, throttle);
         server.createContext("/api/auth/login", authHandler);
@@ -148,6 +151,8 @@ public class Application {
         server.createContext(
                 "/api/auth/email-verification",
                 new EmailVerificationHandler(verification, guard, authSettings, throttle));
+        server.createContext(
+                "/api/auth/two-factor", new TwoFactorHandler(twoFactor, guard, throttle, Clock.systemUTC()));
 
         var checkoutSettings = CheckoutSettings.fromEnvironment();
         var orders = new OrderRepository(checkoutSettings);

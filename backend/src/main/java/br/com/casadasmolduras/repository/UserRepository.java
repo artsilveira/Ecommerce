@@ -38,7 +38,8 @@ public class UserRepository {
 
     public Optional<UserCredentials> findCredentialsByEmail(String email) throws SQLException {
         String sql = """
-            SELECT id, name, email, role, password_hash, is_active, email_verified_at IS NOT NULL AS verified
+            SELECT id, name, email, role, password_hash, is_active, email_verified_at IS NOT NULL AS verified,
+                   totp_enabled_at IS NOT NULL AS two_factor
             FROM public.users
             WHERE lower(trim(email)) = ?
             """;
@@ -55,7 +56,8 @@ public class UserRepository {
                                 result.getString("role"),
                                 result.getBoolean("verified")),
                         result.getString("password_hash"),
-                        result.getBoolean("is_active")));
+                        result.getBoolean("is_active"),
+                        result.getBoolean("two_factor")));
             }
         }
     }

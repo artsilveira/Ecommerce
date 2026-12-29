@@ -35,30 +35,32 @@ async function authRequest<T>(path: string, options: RequestInit = {}): Promise<
     const body = (await response.json().catch(() => ({}))) as { error?: string; message?: string }
     const code = body.error ?? 'UNKNOWN_ERROR'
     const message =
-      response.status === 401
-        ? 'Email ou senha inválidos, ou sessão expirada.'
-        : (code === 'TOO_MANY_ATTEMPTS' ||
-              code === 'SERVER_BUSY' ||
-              code === 'WEAK_PASSWORD' ||
-              code === 'TOO_MANY_CONFIRMATION_EMAILS' ||
-              code === 'EMAIL_ALREADY_VERIFIED') &&
-            body.message
-          ? body.message
-          : code === 'EMAIL_ALREADY_REGISTERED'
-            ? 'Este email já está cadastrado. Entre na sua conta.'
-            : code === 'INVALID_CONFIRMATION_TOKEN'
-              ? 'Este link de confirmação é inválido, já foi usado ou expirou. Entre na sua conta e peça um novo link.'
-              : code === 'INVALID_RESET_TOKEN'
-                ? 'Este link de redefinição é inválido, já foi usado ou expirou. Solicite um novo link.'
-                : code === 'INVALID_PASSWORD'
-                  ? 'A nova senha deve conter de 15 a 128 caracteres e não pode conter apenas espaços.'
-                  : code === 'INVALID_PASSWORD_RESET'
-                    ? 'Confira o email informado e tente novamente.'
-                    : response.status === 403
-                      ? 'Não foi possível validar a sessão. Atualize a página e tente novamente.'
-                      : response.status === 400
-                        ? 'Confira os dados informados. O cadastro exige nome, email válido e senha de 15 a 128 caracteres.'
-                        : 'Não foi possível concluir a operação. Tente novamente em instantes.'
+      (code === 'INVALID_TWO_FACTOR_CODE' || code.startsWith('TWO_FACTOR_')) && body.message
+        ? body.message
+        : response.status === 401
+          ? 'Email ou senha inválidos, ou sessão expirada.'
+          : (code === 'TOO_MANY_ATTEMPTS' ||
+                code === 'SERVER_BUSY' ||
+                code === 'WEAK_PASSWORD' ||
+                code === 'TOO_MANY_CONFIRMATION_EMAILS' ||
+                code === 'EMAIL_ALREADY_VERIFIED') &&
+              body.message
+            ? body.message
+            : code === 'EMAIL_ALREADY_REGISTERED'
+              ? 'Este email já está cadastrado. Entre na sua conta.'
+              : code === 'INVALID_CONFIRMATION_TOKEN'
+                ? 'Este link de confirmação é inválido, já foi usado ou expirou. Entre na sua conta e peça um novo link.'
+                : code === 'INVALID_RESET_TOKEN'
+                  ? 'Este link de redefinição é inválido, já foi usado ou expirou. Solicite um novo link.'
+                  : code === 'INVALID_PASSWORD'
+                    ? 'A nova senha deve conter de 15 a 128 caracteres e não pode conter apenas espaços.'
+                    : code === 'INVALID_PASSWORD_RESET'
+                      ? 'Confira o email informado e tente novamente.'
+                      : response.status === 403
+                        ? 'Não foi possível validar a sessão. Atualize a página e tente novamente.'
+                        : response.status === 400
+                          ? 'Confira os dados informados. O cadastro exige nome, email válido e senha de 15 a 128 caracteres.'
+                          : 'Não foi possível concluir a operação. Tente novamente em instantes.'
     throw new AuthError(response.status, code, message)
   }
   if (response.status === 204) return undefined as T
@@ -94,6 +96,30 @@ export function resendEmailConfirmation(csrfToken: string) {
   })
 }
 
+export function twoFactorStatus() {
+  return authRequest<{ enabled: boolean }>('two-factor')
+}
+
+export function startTwoFactor(csrfToken: string) {
+  return authRequest<{ secret: string; uri: string }>('two-factor/setup', {
+    method: 'POST',
+    headers: { 'X-CSRF-Token': csrfToken },
+  })
+}
+
+function codeOptions(csrfToken: string, code: string): RequestInit {
+  const options = jsonOptions({ code })
+  return { ...options, headers: { ...(options.headers as Record<string, string>), 'X-CSRF-Token': csrfToken } }
+}
+
+export function enableTwoFactor(csrfToken: string, code: string) {
+  return authRequest<{ enabled: boolean }>('two-factor/enable', codeOptions(csrfToken, code))
+}
+
+export function disableTwoFactor(csrfToken: string, code: string) {
+  return authRequest<{ enabled: boolean }>('two-factor/disable', codeOptions(csrfToken, code))
+}
+
 export function useAuth() {
   const [state, setState] = useState<AuthState>({ status: 'checking', session: null })
   const generation = useRef(0)
@@ -115,9 +141,18 @@ export function useAuth() {
     }
   }, [refresh])
 
-  async function signIn(email: string, password: string) {
+  async function signIn(email: string, password: string): Promise<string | undefined> {
     const current = ++generation.current
-    const session = await authRequest<Session>('login', jsonOptions({ email, password }))
+    const result = await authRequest<Session | { twoFactorRequired: true; challenge: string }>(
+      'login',
+      jsonOptions({ email, password }),
+    )
+    if ('twoFactorRequired' in result) return result.challenge
+    if (generation.current === current) setState({ status: 'authenticated', session: result })
+  }
+  async function verifyCode(challenge: string, code: string) {
+    const current = ++generation.current
+    const session = await authRequest<Session>('login/verify', jsonOptions({ challenge, code }))
     if (generation.current === current) setState({ status: 'authenticated', session })
   }
   async function signOut() {
@@ -130,6 +165,6 @@ export function useAuth() {
     }
     if (generation.current === current) setState({ status: 'anonymous', session: null })
   }
-  return { ...state, refresh, signIn, signOut }
+  return { ...state, refresh, signIn, verifyCode, signOut }
 }
 export type Auth = ReturnType<typeof useAuth>

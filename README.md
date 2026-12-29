@@ -165,6 +165,10 @@ Na tela de login, Esqueci minha senha envia um link válido por 30 minutos e de 
 
 Ao se cadastrar, a pessoa recebe um link válido por 48 horas. Até confirmar, entra na conta normalmente mas não fecha pedido nem pede orçamento, e Minha conta mostra o botão Reenviar link. Contas antigas ficam confirmadas pelo script [db/008-confirmacao-de-email.sql](db/008-confirmacao-de-email.sql). Contrato em [docs/EMAIL-CONFIRMATION.md](docs/EMAIL-CONFIRMATION.md).
 
+## Verificação em duas etapas
+
+Contas ADMIN podem ligar, em Minha conta, a verificação em duas etapas: o login do painel passa a pedir também o código de um aplicativo autenticador do celular. Ativação local: executar [db/010-verificacao-em-duas-etapas.sql](db/010-verificacao-em-duas-etapas.sql) como proprietário. Detalhes e o que fazer se o celular for perdido em [docs/TWO-FACTOR.md](docs/TWO-FACTOR.md).
+
 ## Avisos para a loja
 
 Quando um pedido é pago, uma encomenda recebe sinal ou saldo, ou chega um pedido de orçamento ou uma solicitação de atendimento, a loja recebe um email com os detalhes e o link para o painel. Vai para STORE_NOTIFICATION_EMAIL ou, sem ela, para o endereço de MAIL_FROM. Ativação local: executar [db/009-avisos-para-a-loja.sql](db/009-avisos-para-a-loja.sql) como proprietário. Detalhes em [docs/EMAIL.md](docs/EMAIL.md).

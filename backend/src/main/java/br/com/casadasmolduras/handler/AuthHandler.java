@@ -1,11 +1,13 @@
 package br.com.casadasmolduras.handler;
 
 import br.com.casadasmolduras.config.AuthSettings;
+import br.com.casadasmolduras.exception.ApiException;
 import br.com.casadasmolduras.exception.AuthenticationException;
 import br.com.casadasmolduras.exception.ForbiddenRequestException;
 import br.com.casadasmolduras.exception.ServerBusyException;
 import br.com.casadasmolduras.exception.TooManyAttemptsException;
 import br.com.casadasmolduras.http.JsonResponse;
+import br.com.casadasmolduras.http.RequestBody;
 import br.com.casadasmolduras.http.SessionGuard;
 import br.com.casadasmolduras.model.LoginRequest;
 import br.com.casadasmolduras.model.LoginResult;
@@ -46,7 +48,8 @@ public class AuthHandler implements HttpHandler {
         try (exchange) {
             exchange.getResponseHeaders().set("Cache-Control", "no-store");
             String path = exchange.getRequestURI().getPath();
-            if (!Set.of("/api/auth/login", "/api/auth/me", "/api/auth/logout").contains(path)) {
+            if (!Set.of("/api/auth/login", "/api/auth/login/verify", "/api/auth/me", "/api/auth/logout")
+                    .contains(path)) {
                 JsonResponse.error(exchange, 404, "NOT_FOUND", "Recurso não encontrado.");
                 return;
             }
@@ -66,6 +69,8 @@ public class AuthHandler implements HttpHandler {
                 SessionGuard.checkOrigin(exchange, settings);
                 if (path.equals("/api/auth/login")) {
                     login(exchange);
+                } else if (path.equals("/api/auth/login/verify")) {
+                    verify(exchange);
                 } else if (path.equals("/api/auth/me")) {
                     String token = SessionGuard.sessionToken(exchange);
                     var user = service.currentUser(token);
@@ -81,6 +86,8 @@ public class AuthHandler implements HttpHandler {
                 JsonResponse.error(exchange, 401, "UNAUTHORIZED", "Email ou senha inválidos, ou sessão indisponível.");
             } catch (ForbiddenRequestException exception) {
                 JsonResponse.error(exchange, 403, "FORBIDDEN", "Origem ou token CSRF inválido.");
+            } catch (ApiException exception) {
+                JsonResponse.error(exchange, exception.status(), exception.code(), exception.getMessage());
             } catch (TooManyAttemptsException exception) {
                 exchange.getResponseHeaders().set("Retry-After", Long.toString(exception.retryAfterSeconds()));
                 JsonResponse.error(exchange, 429, "TOO_MANY_ATTEMPTS", exception.getMessage());
@@ -128,7 +135,30 @@ public class AuthHandler implements HttpHandler {
             throttle.loginFailed(request.email());
             throw exception;
         }
+        if (result.challenge() != null) {
+            JsonResponse.send(exchange, 200, Map.of("twoFactorRequired", true, "challenge", result.challenge()));
+            return;
+        }
         throttle.loginSucceeded(request.email());
+        started(exchange, result);
+    }
+
+    private void verify(HttpExchange exchange) throws IOException, SQLException {
+        throttle.loginAttempt(exchange);
+        Map<String, String> fields;
+        try {
+            fields = RequestBody.strings(exchange, 1024, Set.of("challenge", "code"));
+        } catch (IOException | IllegalArgumentException | IllegalStateException exception) {
+            JsonResponse.error(exchange, 400, "INVALID_TWO_FACTOR_CODE", "Digite os 6 números do aplicativo.");
+            return;
+        }
+        LoginResult result = service.verifyTwoFactor(
+                fields.get("challenge"), fields.get("code"), SessionGuard.sessionToken(exchange));
+        throttle.loginSucceeded(result.user().email());
+        started(exchange, result);
+    }
+
+    private void started(HttpExchange exchange, LoginResult result) throws IOException {
         exchange.getResponseHeaders()
                 .add("Set-Cookie", cookie(result.token(), AuthenticationService.SESSION_DURATION.toSeconds()));
         JsonResponse.send(
