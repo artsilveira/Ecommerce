@@ -89,8 +89,9 @@ export function clearProposal(userId: number, quoteId: string) {
 export function proposalTotal(components: { amount: string }[]): string | null {
   let cents = 0n
   for (const row of components) {
-    if (!/^(0|[1-9][0-9]{0,9})(\.[0-9]{1,2})?$/.test(row.amount)) return null
-    const [whole, fraction = ''] = row.amount.split('.')
+    const amount = row.amount.trim().replace(',', '.')
+    if (!/^(0|[1-9][0-9]{0,9})(\.[0-9]{1,2})?$/.test(amount)) return null
+    const [whole, fraction = ''] = amount.split('.')
     cents += BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0'))
   }
   if (cents <= 0n || cents > 999999999999n) return null

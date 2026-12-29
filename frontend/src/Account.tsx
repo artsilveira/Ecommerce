@@ -76,6 +76,8 @@ export default function Account({
   const message = useRef<HTMLDivElement>(null)
   const mounted = useRef(true)
   const submitting = useRef(false)
+  const destination = (session: { user: { role: string } }) =>
+    checkoutReturn ? 'checkout' : session.user.role === 'ADMIN' ? 'admin/orders' : 'account'
   const isRegister = mode === 'register' && !registered
   useEffect(() => {
     mounted.current = true
@@ -118,18 +120,18 @@ export default function Account({
           setConfirmation('')
         }
       } else if (challenge) {
-        await auth.verifyCode(challenge, code)
+        const session = await auth.verifyCode(challenge, code)
         if (mounted.current) {
           setChallenge('')
           setCode('')
-          window.location.hash = checkoutReturn ? 'checkout' : 'account'
+          window.location.hash = destination(session)
         }
       } else {
-        const pending = await auth.signIn(email, password)
+        const result = await auth.signIn(email, password)
         if (mounted.current) {
           setPassword('')
-          if (pending) setChallenge(pending)
-          else window.location.hash = checkoutReturn ? 'checkout' : 'account'
+          if ('challenge' in result) setChallenge(result.challenge)
+          else window.location.hash = destination(result)
         }
       }
     } catch (error) {

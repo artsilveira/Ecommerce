@@ -238,10 +238,8 @@ function AdminDetails({ auth, id }: { auth: Auth; id: string }) {
     if (!resource.data || !auth.session || submitting.current) return
     const detail = resource.data
     const target = detail.allowedTransitions.includes(selected) ? selected : detail.allowedTransitions[0]
-    if (!target || !reason.trim()) {
-      setError('Informe o motivo da atualização.')
-      return
-    }
+    if (!target) return
+    const note = reason.trim() || (orderStatus[target] ?? target)
     submitting.current = true
     setBusy(true)
     setError('')
@@ -253,7 +251,7 @@ function AdminDetails({ auth, id }: { auth: Auth; id: string }) {
       try {
         result = await orderRequest<AdminTransition>(
           `/api/admin/orders/${id}/transitions`,
-          postOptions(session.csrfToken, { expectedStatus: detail.order.status, newStatus: target, reason }, key),
+          postOptions(session.csrfToken, { expectedStatus: detail.order.status, newStatus: target, reason: note }, key),
         )
       } catch (error) {
         if (
@@ -369,18 +367,17 @@ function AdminDetails({ auth, id }: { auth: Auth; id: string }) {
                   </select>
                 </div>
                 <label className="filter-label">
-                  Motivo da atualização
+                  Observação (opcional)
                   <input
                     className="field"
-                    required
                     maxLength={500}
                     value={reason}
                     onChange={(event) => setReason(event.target.value)}
-                    placeholder="Descreva a ação operacional realizada"
+                    placeholder="Ex.: cliente avisado pelo WhatsApp"
                   />
                 </label>
                 <button type="submit" className="button">
-                  {busy ? 'Registrando…' : 'Registrar etapa'}
+                  {busy ? 'Salvando…' : 'Salvar etapa'}
                 </button>
               </fieldset>
             </form>
@@ -528,7 +525,7 @@ export default function AdminOrderPanel({ auth, id }: { auth: Auth; id?: string 
       )}
       {auth.session?.user.role === 'ADMIN' && (
         <a className="text-link mt-5 ml-6 inline-block" href="#admin/support">
-          Solicitações de atendimento →
+          Cancelamentos e reclamações →
         </a>
       )}
       {auth.session?.user.role === 'ADMIN' && (

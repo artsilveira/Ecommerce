@@ -50,11 +50,12 @@ test('login com verificação em duas etapas pede o código antes de entrar', as
   await expect(field).toHaveValue('')
   await field.fill('246810')
   await page.getByRole('button', { name: 'Confirmar código' }).click()
-  await expect(page.getByRole('heading', { name: 'Minha conta' })).toBeVisible()
+  await expect(page).toHaveURL(/#admin\/orders$/)
   expect(codes).toEqual([
     { challenge: 'desafio', code: '111111' },
     { challenge: 'desafio', code: '246810' },
   ])
+  await page.goto('/#account')
   await expect(page.getByText('Ligada. Para entrar no painel')).toBeVisible()
 })
 

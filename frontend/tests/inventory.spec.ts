@@ -71,7 +71,7 @@ test('busca e estoque baixo combinam filtros e reiniciam paginação', async ({ 
   await expect(page.getByText('Estoque baixo', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Próxima →' }).click()
   await expect.poll(() => queries.at(-1)?.searchParams.get('page')).toBe('2')
-  await page.getByLabel('Buscar SKU ou produto').fill('ESSENTIAL')
+  await page.getByLabel('Buscar produto, cor ou código').fill('ESSENTIAL')
   await page.getByLabel('Somente estoque baixo').check()
   await page.getByRole('button', { name: 'Filtrar estoque' }).click()
   await expect.poll(() => queries.at(-1)?.searchParams.get('q')).toBe('ESSENTIAL')

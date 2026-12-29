@@ -149,12 +149,12 @@ test('fluxo de retirada registra preparação, liberação e conclusão com hist
   await page.goto('/#admin/order/9')
   for (const status of ['PREPARING', 'READY_FOR_PICKUP', 'COMPLETED']) {
     await expect(page.getByLabel('Próxima etapa', { exact: true })).toHaveValue(status)
-    await page.getByLabel('Motivo da atualização', { exact: true }).fill(`Etapa operacional ${status}.`)
-    await page.getByRole('button', { name: 'Registrar etapa', exact: true }).click()
+    await page.getByLabel('Observação (opcional)', { exact: true }).fill(`Etapa operacional ${status}.`)
+    await page.getByRole('button', { name: 'Salvar etapa', exact: true }).click()
     await expect(page.getByRole('status').filter({ hasText: 'Etapa registrada' })).toBeVisible()
   }
   await expect(page.getByRole('status').filter({ hasText: /^Concluído$/ })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Registrar etapa', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Salvar etapa', exact: true })).toHaveCount(0)
   await expect(
     page
       .getByRole('region', { name: 'Histórico de alterações' })
@@ -178,12 +178,12 @@ test('entrega exige saída para entrega antes da conclusão', async ({ page }) =
   await page.goto('/#admin/order/9')
   await expect(page.getByLabel('Próxima etapa', { exact: true })).toHaveValue('OUT_FOR_DELIVERY')
   await expect(page.getByLabel('Próxima etapa', { exact: true }).locator('option')).toHaveCount(1)
-  await page.getByLabel('Motivo da atualização', { exact: true }).fill('Despachado para entrega local.')
-  await page.getByRole('button', { name: 'Registrar etapa', exact: true }).click()
+  await page.getByLabel('Observação (opcional)', { exact: true }).fill('Despachado para entrega local.')
+  await page.getByRole('button', { name: 'Salvar etapa', exact: true }).click()
   await expect(page.getByLabel('Próxima etapa', { exact: true })).toHaveValue('COMPLETED')
 })
 
-test('conflito atualiza situação sem avançar automaticamente e exige novo motivo', async ({ page }) => {
+test('conflito atualiza situação sem avançar automaticamente e limpa a observação', async ({ page }) => {
   await setup(page)
   let current = detail()
   await page.route('**/api/admin/orders/9', (route) => route.fulfill({ json: current }))
@@ -195,11 +195,11 @@ test('conflito atualiza situação sem avançar automaticamente e exige novo mot
     })
   })
   await page.goto('/#admin/order/9')
-  await page.getByLabel('Motivo da atualização', { exact: true }).fill('Preparação iniciada.')
-  await page.getByRole('button', { name: 'Registrar etapa', exact: true }).click()
+  await page.getByLabel('Observação (opcional)', { exact: true }).fill('Preparação iniciada.')
+  await page.getByRole('button', { name: 'Salvar etapa', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('outra operação')
   await expect(page.getByRole('status').filter({ hasText: /^Em preparação$/ })).toBeVisible()
-  await expect(page.getByLabel('Motivo da atualização', { exact: true })).toHaveValue('')
+  await expect(page.getByLabel('Observação (opcional)', { exact: true })).toHaveValue('')
   await expect(page.getByLabel('Próxima etapa', { exact: true })).toHaveValue('READY_FOR_PICKUP')
 })
 
@@ -215,8 +215,8 @@ test('resposta perdida recupera evento pela chave sem repetir atualização', as
     route.fulfill({ json: { detail: detail('PREPARING'), replayed: true } }),
   )
   await page.goto('/#admin/order/9')
-  await page.getByLabel('Motivo da atualização', { exact: true }).fill('Preparação iniciada.')
-  await page.getByRole('button', { name: 'Registrar etapa', exact: true }).click()
+  await page.getByLabel('Observação (opcional)', { exact: true }).fill('Preparação iniciada.')
+  await page.getByRole('button', { name: 'Salvar etapa', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: /^Em preparação$/ })).toBeVisible()
   expect(requests).toBe(1)
   expect(await page.evaluate(() => sessionStorage.getItem('casa.admin.transition.7.9'))).toBeNull()
@@ -232,9 +232,26 @@ test('revogação de perfil remove dados e controles administrativos', async ({ 
     return route.fulfill({ status: 403, json: { error: 'ADMIN_REQUIRED', message: 'Acesso restrito.' } })
   })
   await page.goto('/#admin/order/9')
-  await page.getByLabel('Motivo da atualização', { exact: true }).fill('Preparação iniciada.')
-  await page.getByRole('button', { name: 'Registrar etapa', exact: true }).click()
+  await page.getByLabel('Observação (opcional)', { exact: true }).fill('Preparação iniciada.')
+  await page.getByRole('button', { name: 'Salvar etapa', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('Acesso restrito à administração')
   await expect(page.getByRole('region', { name: 'Histórico de alterações' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Administração', exact: true })).toHaveCount(0)
+})
+
+test('etapa sem observação usa o nome da etapa no histórico', async ({ page }) => {
+  await setup(page)
+  let current = detail('READY_FOR_DELIVERY', 'DELIVERY')
+  let reason = ''
+  await page.route('**/api/admin/orders/9', (route) => route.fulfill({ json: current }))
+  await page.route('**/api/admin/orders/9/transitions', async (route) => {
+    const body = route.request().postDataJSON()
+    reason = body.reason
+    current = detail(body.newStatus, 'DELIVERY')
+    await route.fulfill({ status: 201, json: { detail: current, replayed: false } })
+  })
+  await page.goto('/#admin/order/9')
+  await page.getByRole('button', { name: 'Salvar etapa', exact: true }).click()
+  await expect(page.getByLabel('Próxima etapa', { exact: true })).toHaveValue('COMPLETED')
+  expect(reason).toBe('Em entrega')
 })

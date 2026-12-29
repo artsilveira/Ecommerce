@@ -235,6 +235,14 @@ class InventoryRepositoryIntegrationTest {
                 0,
                 inventory.list(new InventoryFilter(1, "%", false)).items().size(),
                 "Search treats wildcard literally");
+        assertTrue(inventory.list(new InventoryFilter(1, "fixture natural " + sku, false)).items().stream()
+                .anyMatch(item -> item.variantId() == id));
+        assertEquals(
+                0,
+                inventory
+                        .list(new InventoryFilter(1, sku + " dourada", false))
+                        .items()
+                        .size());
         try (var c = owner();
                 var s = c.prepareStatement("UPDATE product_variants SET is_active=false WHERE id=?")) {
             s.setLong(1, id);

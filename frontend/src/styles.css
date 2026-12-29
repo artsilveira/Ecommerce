@@ -105,14 +105,14 @@ a {
   color: #fffcf7;
   border: 1px solid #171717;
   padding: 13px 24px;
-  font-size: 13px;
+  font-size: 14px;
   min-height: 46px;
 }
 .button:hover {
   background: #34302a;
 }
 .text-link {
-  font-size: 13px;
+  font-size: 14px;
   text-underline-offset: 5px;
 }
 .text-link:hover:not(:disabled) {
@@ -257,7 +257,7 @@ a {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  font-size: 12px;
+  font-size: 14px;
   color: #4b4336;
 }
 .field {

@@ -141,19 +141,21 @@ export function useAuth() {
     }
   }, [refresh])
 
-  async function signIn(email: string, password: string): Promise<string | undefined> {
+  async function signIn(email: string, password: string): Promise<{ challenge: string } | Session> {
     const current = ++generation.current
     const result = await authRequest<Session | { twoFactorRequired: true; challenge: string }>(
       'login',
       jsonOptions({ email, password }),
     )
-    if ('twoFactorRequired' in result) return result.challenge
+    if ('twoFactorRequired' in result) return { challenge: result.challenge }
     if (generation.current === current) setState({ status: 'authenticated', session: result })
+    return result
   }
   async function verifyCode(challenge: string, code: string) {
     const current = ++generation.current
     const session = await authRequest<Session>('login/verify', jsonOptions({ challenge, code }))
     if (generation.current === current) setState({ status: 'authenticated', session })
+    return session
   }
   async function signOut() {
     if (!state.session) return

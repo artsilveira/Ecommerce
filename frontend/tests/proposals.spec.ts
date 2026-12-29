@@ -64,12 +64,12 @@ async function setup(page: Page, role = 'ADMIN') {
   await page.route('**/api/quotes/9', (route) => route.fulfill({ json: quote }))
 }
 async function fill(page: Page) {
-  await page.getByLabel('Especificações da proposta').fill(request.specifications)
-  await page.getByLabel('Componente 1', { exact: true }).fill('Moldura')
-  await page.getByLabel('Valor do componente 1 (R$)', { exact: true }).fill('35.00')
-  await page.getByRole('button', { name: 'Adicionar componente' }).click()
-  await page.getByLabel('Componente 2', { exact: true }).fill('Montagem')
-  await page.getByLabel('Valor do componente 2 (R$)', { exact: true }).fill('25.00')
+  await page.getByLabel('O que será feito (o cliente vê este texto)').fill(request.specifications)
+  await page.getByLabel('Item 1 (ex.: moldura, vidro, impressão)', { exact: true }).fill('Moldura')
+  await page.getByLabel('Valor do item 1 (R$)', { exact: true }).fill('35,00')
+  await page.getByRole('button', { name: 'Adicionar outro item' }).click()
+  await page.getByLabel('Item 2 (ex.: moldura, vidro, impressão)', { exact: true }).fill('Montagem')
+  await page.getByLabel('Valor do item 2 (R$)', { exact: true }).fill('25.00')
 }
 test('admin publica com custos, versão e CSRF e bloqueia envio duplo', async ({ page }) => {
   await setup(page)
@@ -90,7 +90,7 @@ test('admin publica com custos, versão e CSRF e bloqueia envio duplo', async ({
   })
   await page.goto('/#admin/quote/9')
   await fill(page)
-  await expect(page.getByRole('status').filter({ hasText: 'Preço de produção' })).toContainText('60,00')
+  await expect(page.getByRole('status').filter({ hasText: 'Preço da encomenda' })).toContainText('60,00')
   await page.getByRole('button', { name: 'Publicar proposta', exact: true }).evaluate((button) => {
     ;(button as HTMLButtonElement).click()
     ;(button as HTMLButtonElement).click()
@@ -173,8 +173,9 @@ test('conflito atualiza versão e exige nova elaboração', async ({ page }) => 
   await fill(page)
   await page.getByRole('button', { name: 'Publicar proposta', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('já ocupa')
-  await expect(page.getByText('Nova versão: 2.', { exact: false })).toBeVisible()
-  await expect(page.getByLabel('Especificações da proposta')).toHaveValue('')
+  await page.getByRole('button', { name: 'Mudar a proposta' }).click()
+  await expect(page.getByText('Esta será a proposta nº 2.', { exact: false })).toBeVisible()
+  await expect(page.getByLabel('O que será feito (o cliente vê este texto)')).toHaveValue('')
 })
 test('pedido de orçamento encerrado não permite nova publicação', async ({ page }) => {
   await setup(page)
