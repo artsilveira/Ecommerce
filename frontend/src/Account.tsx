@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { registerCustomer } from './auth'
+import { AuthError, registerCustomer } from './auth'
 import type { Auth } from './auth'
 import { EmailNotice } from './EmailConfirmation'
+import { CodeField, TwoFactorSettings } from './TwoFactor'
 
 export function PasswordField({
   id,
@@ -69,6 +70,8 @@ export default function Account({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [registered, setRegistered] = useState(false)
+  const [challenge, setChallenge] = useState('')
+  const [code, setCode] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
   const message = useRef<HTMLDivElement>(null)
   const mounted = useRef(true)
@@ -114,15 +117,30 @@ export default function Account({
           setPassword('')
           setConfirmation('')
         }
+      } else if (challenge) {
+        await auth.verifyCode(challenge, code)
+        if (mounted.current) {
+          setChallenge('')
+          setCode('')
+          window.location.hash = checkoutReturn ? 'checkout' : 'account'
+        }
       } else {
-        await auth.signIn(email, password)
+        const pending = await auth.signIn(email, password)
         if (mounted.current) {
           setPassword('')
-          window.location.hash = checkoutReturn ? 'checkout' : 'account'
+          if (pending) setChallenge(pending)
+          else window.location.hash = checkoutReturn ? 'checkout' : 'account'
         }
       }
     } catch (error) {
-      if (mounted.current) setError(error instanceof Error ? error.message : 'Não foi possível concluir a operação.')
+      if (mounted.current) {
+        setError(error instanceof Error ? error.message : 'Não foi possível concluir a operação.')
+        if (error instanceof AuthError && error.code === 'TWO_FACTOR_EXPIRED') {
+          setChallenge('')
+          setCode('')
+        }
+        if (challenge) setCode('')
+      }
     } finally {
       submitting.current = false
       if (mounted.current) setBusy(false)
@@ -143,7 +161,14 @@ export default function Account({
       if (mounted.current) setBusy(false)
     }
   }
-  const title = auth.status === 'authenticated' ? 'Minha conta' : isRegister ? 'Crie a sua conta' : 'Bem-vindo de volta'
+  const title =
+    auth.status === 'authenticated'
+      ? 'Minha conta'
+      : challenge
+        ? 'Código de verificação'
+        : isRegister
+          ? 'Crie a sua conta'
+          : 'Bem-vindo de volta'
   return (
     <main className="shell account-layout py-12 md:py-20">
       <aside className="account-story">
@@ -220,6 +245,7 @@ export default function Account({
                 Administrar catálogo
               </a>
             )}
+            {auth.session.user.role === 'ADMIN' && <TwoFactorSettings auth={auth} />}
             <a href="#catalog" className="text-link mt-5 inline-block">
               Continuar explorando
             </a>
@@ -234,99 +260,126 @@ export default function Account({
                 Conta criada com sucesso. Enviamos um link de confirmação para o seu email. Entre com seu email e senha.
               </p>
             )}
-            {!registered && (
-              <p className="mt-4 text-sm leading-relaxed text-stone-600">
-                {isRegister ? 'Preencha os dados para começar.' : 'Entre com o email e a senha da sua conta.'}
-              </p>
-            )}
-            <form className="mt-7" onSubmit={(event) => void submit(event)} aria-busy={busy}>
-              <fieldset disabled={busy} className="grid gap-5 border-0 p-0">
-                {isRegister && (
-                  <label className="filter-label" htmlFor="account-name">
-                    Nome
-                    <input
-                      id="account-name"
-                      className="field"
-                      name="name"
-                      autoComplete="name"
-                      required
-                      maxLength={150}
-                      value={name}
-                      onChange={(event) => setName(event.target.value)}
-                    />
-                  </label>
-                )}
-                <label className="filter-label" htmlFor="account-email">
-                  Email
-                  <input
-                    id="account-email"
-                    className="field"
-                    name="email"
-                    type="email"
-                    autoComplete="email"
-                    required
-                    maxLength={254}
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                  />
-                </label>
-                <PasswordField
-                  id="account-password"
-                  label="Senha"
-                  value={password}
-                  onChange={setPassword}
-                  registration={isRegister}
-                  hint={
-                    isRegister
-                      ? 'De 15 a 128 caracteres. Você pode usar uma frase; espaços são preservados.'
-                      : undefined
-                  }
-                />
-                {isRegister && (
-                  <PasswordField
-                    id="account-confirmation"
-                    label="Confirmar senha"
-                    value={confirmation}
-                    onChange={setConfirmation}
-                    registration
-                  />
-                )}
-                {!isRegister && (
-                  <a className="text-link -mt-2 justify-self-start text-sm" href="#forgot-password">
-                    Esqueci minha senha
-                  </a>
-                )}
-                {isRegister && (
-                  <p className="text-sm leading-relaxed text-stone-600">
-                    Ao criar a conta, seus dados serão usados como descrito na{' '}
-                    <a className="inline-link" href="#privacidade">
-                      política de privacidade
-                    </a>
-                    .
+            {challenge ? (
+              <form className="mt-7" onSubmit={(event) => void submit(event)} aria-busy={busy}>
+                <fieldset disabled={busy} className="grid gap-5 border-0 p-0">
+                  <p className="text-sm leading-relaxed text-stone-700">
+                    Abra o aplicativo autenticador no celular e digite o código de 6 números da Casa das Molduras.
+                  </p>
+                  <CodeField value={code} onChange={setCode} />
+                  <button className="button mt-1 w-full" type="submit">
+                    {busy ? 'Conferindo…' : 'Confirmar código'}
+                  </button>
+                  <button
+                    className="text-link"
+                    type="button"
+                    onClick={() => {
+                      setChallenge('')
+                      setCode('')
+                      setError('')
+                    }}
+                  >
+                    Voltar
+                  </button>
+                </fieldset>
+              </form>
+            ) : (
+              <>
+                {!registered && (
+                  <p className="mt-4 text-sm leading-relaxed text-stone-600">
+                    {isRegister ? 'Preencha os dados para começar.' : 'Entre com o email e a senha da sua conta.'}
                   </p>
                 )}
-                <button className="button mt-1 w-full" type="submit">
-                  {busy ? (isRegister ? 'Criando conta…' : 'Entrando…') : isRegister ? 'Criar conta' : 'Entrar'}
-                </button>
-              </fieldset>
-            </form>
-            <p className="mt-7 text-center text-sm text-stone-600">
-              {isRegister ? 'Já tem uma conta?' : 'Ainda não tem uma conta?'}{' '}
-              <a
-                className="text-link font-semibold"
-                href={
-                  isRegister
-                    ? checkoutReturn
-                      ? '#login/checkout'
-                      : '#login'
-                    : checkoutReturn
-                      ? '#register/checkout'
-                      : '#register'
-                }
-              >
-                {isRegister ? 'Entrar' : 'Cadastre-se'}
-              </a>
-            </p>
+                <form className="mt-7" onSubmit={(event) => void submit(event)} aria-busy={busy}>
+                  <fieldset disabled={busy} className="grid gap-5 border-0 p-0">
+                    {isRegister && (
+                      <label className="filter-label" htmlFor="account-name">
+                        Nome
+                        <input
+                          id="account-name"
+                          className="field"
+                          name="name"
+                          autoComplete="name"
+                          required
+                          maxLength={150}
+                          value={name}
+                          onChange={(event) => setName(event.target.value)}
+                        />
+                      </label>
+                    )}
+                    <label className="filter-label" htmlFor="account-email">
+                      Email
+                      <input
+                        id="account-email"
+                        className="field"
+                        name="email"
+                        type="email"
+                        autoComplete="email"
+                        required
+                        maxLength={254}
+                        value={email}
+                        onChange={(event) => setEmail(event.target.value)}
+                      />
+                    </label>
+                    <PasswordField
+                      id="account-password"
+                      label="Senha"
+                      value={password}
+                      onChange={setPassword}
+                      registration={isRegister}
+                      hint={
+                        isRegister
+                          ? 'De 15 a 128 caracteres. Você pode usar uma frase; espaços são preservados.'
+                          : undefined
+                      }
+                    />
+                    {isRegister && (
+                      <PasswordField
+                        id="account-confirmation"
+                        label="Confirmar senha"
+                        value={confirmation}
+                        onChange={setConfirmation}
+                        registration
+                      />
+                    )}
+                    {!isRegister && (
+                      <a className="text-link -mt-2 justify-self-start text-sm" href="#forgot-password">
+                        Esqueci minha senha
+                      </a>
+                    )}
+                    {isRegister && (
+                      <p className="text-sm leading-relaxed text-stone-600">
+                        Ao criar a conta, seus dados serão usados como descrito na{' '}
+                        <a className="inline-link" href="#privacidade">
+                          política de privacidade
+                        </a>
+                        .
+                      </p>
+                    )}
+                    <button className="button mt-1 w-full" type="submit">
+                      {busy ? (isRegister ? 'Criando conta…' : 'Entrando…') : isRegister ? 'Criar conta' : 'Entrar'}
+                    </button>
+                  </fieldset>
+                </form>
+                <p className="mt-7 text-center text-sm text-stone-600">
+                  {isRegister ? 'Já tem uma conta?' : 'Ainda não tem uma conta?'}{' '}
+                  <a
+                    className="text-link font-semibold"
+                    href={
+                      isRegister
+                        ? checkoutReturn
+                          ? '#login/checkout'
+                          : '#login'
+                        : checkoutReturn
+                          ? '#register/checkout'
+                          : '#register'
+                    }
+                  >
+                    {isRegister ? 'Entrar' : 'Cadastre-se'}
+                  </a>
+                </p>
+              </>
+            )}
           </>
         )}
       </section>

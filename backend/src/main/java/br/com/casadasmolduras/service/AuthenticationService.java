@@ -1,31 +1,55 @@
 package br.com.casadasmolduras.service;
 
+import br.com.casadasmolduras.exception.ApiException;
 import br.com.casadasmolduras.exception.AuthenticationException;
 import br.com.casadasmolduras.exception.ForbiddenRequestException;
 import br.com.casadasmolduras.model.LoginRequest;
 import br.com.casadasmolduras.model.LoginResult;
 import br.com.casadasmolduras.model.RegisteredUser;
 import br.com.casadasmolduras.repository.SessionRepository;
+import br.com.casadasmolduras.repository.TwoFactorRepository;
 import br.com.casadasmolduras.repository.UserRepository;
 import br.com.casadasmolduras.security.PasswordHasher;
 import br.com.casadasmolduras.security.SessionTokens;
+import br.com.casadasmolduras.security.Totp;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+import java.util.OptionalLong;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class AuthenticationService {
     public static final Duration SESSION_DURATION = Duration.ofHours(8);
     public static final Duration ADMIN_IDLE_LIMIT = Duration.ofMinutes(30);
     public static final Duration CUSTOMER_IDLE_LIMIT = Duration.ofHours(2);
+    public static final Duration CHALLENGE_DURATION = Duration.ofMinutes(5);
+    public static final int CHALLENGE_ATTEMPTS = 5;
+    private static final int MAX_CHALLENGES = 10_000;
     private final UserRepository users;
     private final SessionRepository sessions;
+    private final TwoFactorRepository twoFactor;
     private final PasswordHasher hasher;
     private final Clock clock;
     private final String dummyHash;
+    private final Map<String, Challenge> challenges = new ConcurrentHashMap<>();
+
+    private record Challenge(RegisteredUser user, Instant expiresAt, int attempts) {}
 
     public AuthenticationService(UserRepository users, SessionRepository sessions, PasswordHasher hasher, Clock clock) {
+        this(users, sessions, new TwoFactorRepository(), hasher, clock);
+    }
+
+    public AuthenticationService(
+            UserRepository users,
+            SessionRepository sessions,
+            TwoFactorRepository twoFactor,
+            PasswordHasher hasher,
+            Clock clock) {
         this.users = users;
         this.sessions = sessions;
+        this.twoFactor = twoFactor;
         this.hasher = hasher;
         this.clock = clock;
         this.dummyHash = hasher.hash(SessionTokens.create());
@@ -38,13 +62,35 @@ public class AuthenticationService {
         if (!validPassword || credentials.isEmpty() || !credentials.get().active()) {
             throw new AuthenticationException();
         }
-        String token = SessionTokens.create();
-        sessions.create(
-                credentials.get().user().id(),
-                SessionTokens.hash(token),
-                clock.instant().plus(SESSION_DURATION),
-                SessionTokens.isValid(previousToken) ? SessionTokens.hash(previousToken) : null);
-        return new LoginResult(credentials.get().user(), token);
+        if (credentials.get().twoFactor()) return challenge(credentials.get().user());
+        return session(credentials.get().user(), previousToken);
+    }
+
+    public LoginResult verifyTwoFactor(String challenge, String code, String previousToken) throws SQLException {
+        if (!SessionTokens.isValid(challenge)) throw expired();
+        String key = SessionTokens.hash(challenge);
+        Challenge pending = challenges.get(key);
+        if (pending == null || !pending.expiresAt().isAfter(clock.instant())) {
+            challenges.remove(key);
+            throw expired();
+        }
+        var status = twoFactor.status(pending.user().id());
+        OptionalLong step = status.filter(TwoFactorRepository.Status::enabled)
+                .map(s -> Totp.matchingStep(s.secret(), code, clock.instant()))
+                .orElse(OptionalLong.empty());
+        if (step.isEmpty() || !twoFactor.useStep(pending.user().id(), step.getAsLong())) {
+            Challenge next = new Challenge(pending.user(), pending.expiresAt(), pending.attempts() + 1);
+            if (next.attempts() >= CHALLENGE_ATTEMPTS) challenges.remove(key, pending);
+            else challenges.replace(key, pending, next);
+            throw new ApiException(
+                    401,
+                    "INVALID_TWO_FACTOR_CODE",
+                    next.attempts() >= CHALLENGE_ATTEMPTS
+                            ? "Código incorreto. Entre com email e senha de novo."
+                            : "Código incorreto ou já usado. Confira o aplicativo e digite o código que aparece agora.");
+        }
+        if (!challenges.remove(key, pending)) throw expired();
+        return session(pending.user(), previousToken);
     }
 
     public RegisteredUser currentUser(String token) throws SQLException {
@@ -57,5 +103,30 @@ public class AuthenticationService {
         currentUser(token);
         if (!SessionTokens.validCsrf(token, csrfToken)) throw new ForbiddenRequestException();
         sessions.revoke(SessionTokens.hash(token));
+    }
+
+    private LoginResult challenge(RegisteredUser user) {
+        Instant now = clock.instant();
+        challenges.values().removeIf(c -> !c.expiresAt().isAfter(now));
+        if (challenges.size() >= MAX_CHALLENGES)
+            throw new ApiException(503, "SERVER_BUSY", "Tente novamente em instantes.");
+        String challenge = SessionTokens.create();
+        challenges.put(SessionTokens.hash(challenge), new Challenge(user, now.plus(CHALLENGE_DURATION), 0));
+        return LoginResult.twoFactorRequired(user, challenge);
+    }
+
+    private LoginResult session(RegisteredUser user, String previousToken) throws SQLException {
+        String token = SessionTokens.create();
+        sessions.create(
+                user.id(),
+                SessionTokens.hash(token),
+                clock.instant().plus(SESSION_DURATION),
+                SessionTokens.isValid(previousToken) ? SessionTokens.hash(previousToken) : null);
+        return new LoginResult(user, token);
+    }
+
+    private static ApiException expired() {
+        return new ApiException(
+                401, "TWO_FACTOR_EXPIRED", "O tempo para digitar o código acabou. Entre com email e senha de novo.");
     }
 }

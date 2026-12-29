@@ -90,5 +90,6 @@ As fotos dos produtos ficam fora do banco, em `UPLOAD_DIR`. Copiar essa pasta ju
 - Dados reais do vendedor nas variáveis STORE_* e leitura final das páginas Trocas e devoluções (`#trocas`) e Política de privacidade (`#privacidade`), de preferência por um contador ou advogado.
 - Um teste real de estorno no Mercado Pago (compra de teste paga e cancelada pelo admin).
 - Credenciais de produção do Mercado Pago e webhook configurado no painel dele.
+- Verificação em duas etapas ligada em todas as contas ADMIN ([TWO-FACTOR.md](TWO-FACTOR.md)) e verificação em duas etapas também no GitHub, no Gmail da loja e no Mercado Pago.
 - Revisão final da etapa 5 da auditoria.
 - Domínio registrado apontando para o servidor.
