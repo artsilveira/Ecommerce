@@ -54,6 +54,7 @@ Pensado para um servidor Linux (Ubuntu ou Debian) com JDK 25, PostgreSQL 18 e Ca
 | PASSWORD_RESET_URL | https:// mais o domínio + `/#reset-password/` | Link enviado no email de redefinição de senha |
 | EMAIL_CONFIRMATION_URL | https:// mais o domínio + `/#confirm-email/` | Link enviado no email de confirmação do cadastro |
 | UPLOAD_DIR | /var/lib/casa-das-molduras/uploads | Pasta das fotos dos produtos enviadas pelo painel; o serviço só pode gravar em /var/lib/casa-das-molduras |
+| STORE_NOTIFICATION_EMAIL | email de quem cuida da loja | Recebe os avisos de pedido pago, orçamento e atendimento; sem ela vão para o endereço de MAIL_FROM |
 | STORE_DEMO | false | Tira os avisos de demonstração e exige os dados do vendedor |
 | STORE_LEGAL_NAME | razão social ou nome completo de quem vende | Exigido pelo Decreto 7.962/2013 no rodapé e nas políticas |
 | STORE_DOCUMENT | CNPJ ou CPF de quem vende | Idem; o backend confere os dígitos e formata |

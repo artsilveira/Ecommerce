@@ -9,6 +9,7 @@ import br.com.casadasmolduras.config.PasswordResetSettings;
 import br.com.casadasmolduras.config.PaymentSettings;
 import br.com.casadasmolduras.config.ProposalSettings;
 import br.com.casadasmolduras.config.ServerSettings;
+import br.com.casadasmolduras.config.StoreNotificationSettings;
 import br.com.casadasmolduras.config.StoreSettings;
 import br.com.casadasmolduras.handler.AdminOrderHandler;
 import br.com.casadasmolduras.handler.AuthHandler;
@@ -58,6 +59,7 @@ import br.com.casadasmolduras.repository.ProposalRepository;
 import br.com.casadasmolduras.repository.QuoteRepository;
 import br.com.casadasmolduras.repository.RetentionRepository;
 import br.com.casadasmolduras.repository.SessionRepository;
+import br.com.casadasmolduras.repository.StoreNotifications;
 import br.com.casadasmolduras.repository.SupportRequestRepository;
 import br.com.casadasmolduras.repository.UserRepository;
 import br.com.casadasmolduras.security.AuthThrottle;
@@ -119,7 +121,10 @@ public class Application {
 
         var hasher = new PasswordHasher();
         var throttle = AuthThrottle.fromEnvironment(Clock.systemUTC());
-        var mailer = mailer();
+        var mailSettings = MailSettings.fromEnvironment();
+        var mailer = mailer(mailSettings);
+        var storeNotifications =
+                new StoreNotifications(mailer, StoreNotificationSettings.fromEnvironment(mailSettings));
         var verification = new EmailVerificationService(
                 new EmailVerificationRepository(),
                 mailer,
@@ -204,7 +209,8 @@ public class Application {
         var httpExecutor = Executors.newVirtualThreadPerTaskExecutor();
         server.setExecutor(httpExecutor);
         var refunds = mercadoPago == null ? null : new MercadoPagoRefunds(new MercadoPagoClient(mercadoPago));
-        var maintenance = scheduleMaintenance(orders, proposals, new RetentionRepository(), photos, refunds);
+        var maintenance =
+                scheduleMaintenance(orders, proposals, new RetentionRepository(), photos, storeNotifications, refunds);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             maintenance.shutdownNow();
             server.stop(1);
@@ -223,8 +229,7 @@ public class Application {
             System.setProperty("sun.net.httpserver.maxRspTime", "60");
     }
 
-    private static Mailer mailer() {
-        var mailSettings = MailSettings.fromEnvironment();
+    private static Mailer mailer(MailSettings mailSettings) {
         return mailSettings.transport() == MailSettings.Transport.SMTP
                 ? new SmtpMailer(mailSettings, Clock.systemDefaultZone())
                 : new OutboxMailer(mailSettings.outbox(), mailSettings.from(), Clock.systemDefaultZone());
@@ -272,8 +277,9 @@ public class Application {
             ProposalRepository proposals,
             RetentionRepository retention,
             ProductPhotos photos,
+            StoreNotifications notifications,
             MercadoPagoRefunds refunds) {
-        var maintenance = Executors.newScheduledThreadPool(2, task -> {
+        var maintenance = Executors.newScheduledThreadPool(3, task -> {
             Thread thread = new Thread(task, "maintenance");
             thread.setDaemon(true);
             return thread;
@@ -297,6 +303,8 @@ public class Application {
                 1,
                 24 * 60,
                 TimeUnit.MINUTES);
+        maintenance.scheduleWithFixedDelay(
+                () -> run("Falha ao enviar avisos para a loja.", notifications::processDue), 10, 30, TimeUnit.SECONDS);
         if (refunds != null)
             maintenance.scheduleWithFixedDelay(
                     () -> run("Falha ao processar estornos do Mercado Pago.", refunds::processDue),

@@ -21,8 +21,13 @@ Revisão: 16/12/2026. Usado pela recuperação de senha. Dois modos, escolhidos 
 | SMTP_SECURITY | smtp | starttls; ssl quando a porta é 465 | starttls ou ssl |
 | SMTP_USERNAME | smtp | obrigatório | Conta usada na autenticação |
 | SMTP_PASSWORD | smtp | obrigatório | Senha de app; nunca vai para o repositório |
+| STORE_NOTIFICATION_EMAIL | ambos | o endereço de MAIL_FROM | Quem recebe os avisos da loja (só o endereço, sem nome) |
 
 Com MAIL_TRANSPORT=smtp, a Application não inicia se faltar SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD ou MAIL_FROM, se a porta ou o modo de segurança forem inválidos ou, no Gmail, se o endereço de MAIL_FROM for diferente de SMTP_USERNAME. A mensagem de erro indica a variável.
+
+## Avisos para a loja
+
+A cada 30 segundos o backend procura pedidos pagos, sinal ou saldo de encomendas pagos, pedidos de orçamento e solicitações de atendimento novos e manda um email para STORE_NOTIFICATION_EMAIL, um por acontecimento, com o cliente, os detalhes e, quando SITE_URL está definido, o link para abrir no painel. A tabela store_notifications ([db/009-avisos-para-a-loja.sql](../db/009-avisos-para-a-loja.sql)) guarda o que já foi avisado, então o mesmo aviso não sai duas vezes, mesmo com o backend reiniciado. Se o envio falhar, nada é marcado como enviado e há nova tentativa em 1 minuto, depois 2, 4 e assim por diante até 6 horas. Acontecimentos com mais de dois dias não geram aviso, e avisos com mais de três dias deixam de ser tentados. O que já existia quando o script foi aplicado fica marcado como avisado.
 
 ## Segurança
 
