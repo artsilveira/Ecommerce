@@ -97,9 +97,11 @@ function PublishForm({
   const total = proposalTotal(components)
   if (!open && !pending && !storageError)
     return (
-      <button type="button" className="button mt-6" onClick={() => setOpen(true)}>
-        Mudar a proposta
-      </button>
+      <div className="mt-6">
+        <button type="button" className="button" onClick={() => setOpen(true)}>
+          Mudar a proposta
+        </button>
+      </div>
     )
   return (
     <section className="admin-card mt-6" aria-labelledby="publish-proposal">
@@ -303,7 +305,7 @@ export default function ProposalSection({
                           ? 'Versão anterior'
                           : proposal.expired
                             ? 'Validade encerrada'
-                            : 'Proposta vigente'}
+                            : 'Proposta atual'}
                       </p>
                     </div>
                     <p className="mt-5 whitespace-pre-wrap break-words text-sm leading-relaxed">
@@ -329,7 +331,7 @@ export default function ProposalSection({
                     <p className="mt-4 text-sm">
                       {proposal.productionDays} dias úteis de produção após aprovação e sinal.
                     </p>
-                    <p className="mt-3 text-sm">Percentual de sinal da encomenda: {proposal.depositPercentage}%.</p>
+                    <p className="mt-3 text-sm">Sinal para começar: {proposal.depositPercentage}% do valor.</p>
                     <p className="mt-3 text-sm">Válida até {orderDate(proposal.validUntil)}.</p>
                     <p className="mt-3 text-xs text-stone-600">
                       Publicada em {orderDate(proposal.createdAt)}
