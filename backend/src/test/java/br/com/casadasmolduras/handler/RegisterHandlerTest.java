@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import br.com.casadasmolduras.exception.EmailAlreadyRegisteredException;
 import br.com.casadasmolduras.model.RegisteredUser;
+import br.com.casadasmolduras.model.UserCredentials;
 import br.com.casadasmolduras.repository.UserRepository;
 import br.com.casadasmolduras.security.AuthThrottle;
 import br.com.casadasmolduras.security.PasswordHasher;
@@ -25,6 +26,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -300,6 +302,11 @@ class RegisterHandlerTest {
             var user = new RegisteredUser(users.size() + 1, name, email, "CUSTOMER", false);
             users.put(email, user);
             return user;
+        }
+
+        @Override
+        public Optional<UserCredentials> findCredentialsByEmail(String email) {
+            return Optional.ofNullable(users.get(email)).map(user -> new UserCredentials(user, lastHash, true));
         }
     }
 }

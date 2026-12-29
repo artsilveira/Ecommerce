@@ -116,7 +116,10 @@ public class ProposalRepository {
                     statement.setLong(1, quoteId);
                     statement.setLong(2, (long) (page - 1) * 10);
                     try (var result = statement.executeQuery()) {
-                        while (result.next()) items.add(map(result));
+                        while (result.next()) {
+                            QuoteProposal proposal = map(result);
+                            items.add(userId == null ? proposal : proposal.forCustomer());
+                        }
                     }
                 }
                 boolean more = items.size() > 10;

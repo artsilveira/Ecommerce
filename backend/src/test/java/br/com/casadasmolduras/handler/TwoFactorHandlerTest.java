@@ -47,17 +47,19 @@ class TwoFactorHandlerTest {
     MutableClock clock;
     Factors factors;
     Map<String, Instant> sessions;
+    String hash;
 
     @BeforeEach
     void start() throws Exception {
         clock = new MutableClock();
         factors = new Factors();
         sessions = new HashMap<>();
+        hash = HASH;
         var users = new UserRepository() {
             @Override
             public Optional<UserCredentials> findCredentialsByEmail(String email) {
                 return email.equals(ADMIN.email())
-                        ? Optional.of(new UserCredentials(ADMIN, HASH, true, factors.enabled))
+                        ? Optional.of(new UserCredentials(ADMIN, hash, true, factors.enabled))
                         : Optional.empty();
             }
         };
@@ -149,6 +151,43 @@ class TwoFactorHandlerTest {
         assertEquals(
                 "TWO_FACTOR_EXPIRED",
                 json(verify(other, now(factors.secret))).get("error").getAsString());
+        assertTrue(sessions.isEmpty());
+    }
+
+    @Test
+    void wrongCodesAreCountedPerAccountAcrossNewLogins() throws Exception {
+        factors.secret = Totp.newSecret();
+        factors.enabled = true;
+        String wrong = "123456".equals(now(factors.secret)) ? "654321" : "123456";
+        for (int login = 0; login < 2; login++) {
+            String challenge = json(login()).get("challenge").getAsString();
+            for (int i = 0; i < AuthenticationService.CHALLENGE_ATTEMPTS; i++)
+                assertEquals(401, verify(challenge, wrong).statusCode());
+        }
+        var blocked = verify(json(login()).get("challenge").getAsString(), now(factors.secret));
+        assertEquals(429, blocked.statusCode());
+        assertTrue(sessions.isEmpty());
+        clock.now = clock.now.plus(Duration.ofMinutes(15));
+        assertEquals(
+                200,
+                verify(json(login()).get("challenge").getAsString(), now(factors.secret))
+                        .statusCode());
+    }
+
+    @Test
+    void aNewLoginOrPasswordChangeEndsThePendingChallenge() throws Exception {
+        factors.secret = Totp.newSecret();
+        factors.enabled = true;
+        String first = json(login()).get("challenge").getAsString();
+        String second = json(login()).get("challenge").getAsString();
+        assertEquals(
+                "TWO_FACTOR_EXPIRED",
+                json(verify(first, now(factors.secret))).get("error").getAsString());
+
+        hash = HASHER.hash("Outra frase longa de teste!");
+        assertEquals(
+                "TWO_FACTOR_EXPIRED",
+                json(verify(second, now(factors.secret))).get("error").getAsString());
         assertTrue(sessions.isEmpty());
     }
 

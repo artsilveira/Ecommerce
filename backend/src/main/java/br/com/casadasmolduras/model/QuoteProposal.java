@@ -16,4 +16,21 @@ public record QuoteProposal(
         BigDecimal depositPercentage,
         String createdAt,
         String validUntil,
-        boolean expired) {}
+        boolean expired) {
+    public QuoteProposal forCustomer() {
+        return new QuoteProposal(
+                id,
+                revisionNumber,
+                0,
+                null,
+                specifications,
+                components,
+                legacyCostBreakdown,
+                productionPrice,
+                productionDays,
+                depositPercentage,
+                createdAt,
+                validUntil,
+                expired);
+    }
+}

@@ -302,6 +302,55 @@ class AuthHandlerTest {
     }
 
     @Test
+    void failuresFromOneAddressDoNotLockTheAccountElsewhere() throws Exception {
+        server.removeContext("/api/auth");
+        server.createContext(
+                "/api/auth", new AuthHandler(service, new AuthSettings(baseUrl, false), new AuthThrottle(clock, true)));
+        for (int attempt = 0; attempt < 10; attempt++)
+            request(
+                    "/api/auth/login",
+                    "POST",
+                    body(USER.email(), "Senha errada de teste!!"),
+                    null,
+                    "X-Forwarded-For",
+                    "2001:db8:0:1::" + attempt);
+        assertEquals(
+                429,
+                request(
+                                "/api/auth/login",
+                                "POST",
+                                body(USER.email(), PASSWORD),
+                                null,
+                                "X-Forwarded-For",
+                                "2001:db8:0:1::ff")
+                        .statusCode());
+        assertEquals(
+                200,
+                request(
+                                "/api/auth/login",
+                                "POST",
+                                body(USER.email(), PASSWORD),
+                                null,
+                                "X-Forwarded-For",
+                                "2001:db8:0:2::1")
+                        .statusCode());
+        assertEquals(
+                200,
+                request("/api/auth/login", "POST", body(USER.email(), PASSWORD), null, "X-Forwarded-For", "203.0.113.7")
+                        .statusCode());
+    }
+
+    @Test
+    void invalidSessionCookieDoesNotCountAgainstTheAccount() throws Exception {
+        for (int attempt = 0; attempt < 15; attempt++)
+            assertEquals(
+                    401,
+                    request("/api/auth/login", "POST", body(USER.email(), PASSWORD), "casa_session=invalido")
+                            .statusCode());
+        assertEquals(200, login(null).statusCode());
+    }
+
+    @Test
     void successfulLoginClearsPreviousFailures() throws Exception {
         for (int attempt = 0; attempt < 9; attempt++)
             request("/api/auth/login", "POST", body(USER.email(), "Senha errada de teste!!"), null);

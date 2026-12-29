@@ -6,7 +6,7 @@ export interface Proposal {
   id: number
   revisionNumber: number
   createdBy: number
-  actorName: string
+  actorName?: string
   specifications: string
   components: ProposalComponent[]
   legacyCostBreakdown?: string

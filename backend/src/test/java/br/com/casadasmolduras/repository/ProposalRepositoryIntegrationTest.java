@@ -64,6 +64,7 @@ class ProposalRepositoryIntegrationTest {
     }
 
     static long quote() throws SQLException {
+        sql("UPDATE quotes SET created_at=created_at-interval '2 days'");
         return quotes.create(
                         customer,
                         UUID.randomUUID(),

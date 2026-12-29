@@ -169,6 +169,8 @@ class MercadoPagoPaymentIntegrationTest {
     }
 
     static OrderDetail buy(long user, long variant) throws SQLException {
+        number(
+                "WITH aged AS (UPDATE orders SET created_at=created_at-interval '2 hours' RETURNING 1) SELECT count(*) FROM aged");
         var request = new CheckoutRequest(List.of(new CheckoutRequest.Item(variant, 1)), "PICKUP", "Ana", null, null);
         return orders.create(user, request, orders.review(user, request).reviewHash(), UUID.randomUUID())
                 .order();

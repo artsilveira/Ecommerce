@@ -125,6 +125,7 @@ class CheckoutRepositoryIntegrationTest {
     void releasePendingOrders() throws SQLException {
         sql(
                 "UPDATE orders SET created_at=now()-interval '2 hours',reservation_expires_at=now()-interval '1 hour' WHERE status='PENDING_PAYMENT'");
+        sql("UPDATE orders SET created_at=now()-interval '2 hours' WHERE created_at > now()-interval '2 hours'");
         orders.expirePending();
     }
 
@@ -145,6 +146,18 @@ class CheckoutRepositoryIntegrationTest {
         assertTrue(orders.create(carla, first, hash, key).replayed());
         orders.cancel(carla, firstId);
         assertEquals("PENDING_PAYMENT", buy(carla, item, 1).status());
+    }
+
+    @Test
+    void customerCannotCreateMoreThanTenOrdersPerHour() throws Exception {
+        long carla = number(
+                "INSERT INTO users(name,email,password_hash) VALUES ('Carla',?,'hash') RETURNING id",
+                "carla-" + UUID.randomUUID() + "@exemplo.test");
+        long item = variant(20);
+        for (int i = 0; i < OrderRepository.MAX_ORDERS_PER_HOUR; i++)
+            orders.cancel(carla, buy(carla, item, 1).id());
+        business("TOO_MANY_ORDERS", () -> buy(carla, item, 1));
+        assertEquals(20, stock(item));
     }
 
     @Test

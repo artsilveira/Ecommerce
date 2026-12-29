@@ -127,19 +127,14 @@ public class AuthHandler implements HttpHandler {
                     exchange, 400, "INVALID_LOGIN", "Informe somente email e senha válidos em um objeto JSON.");
             return;
         }
-        throttle.loginAllowedFor(request.email());
-        LoginResult result;
-        try {
-            result = service.login(request, SessionGuard.sessionToken(exchange));
-        } catch (AuthenticationException exception) {
-            throttle.loginFailed(request.email());
-            throw exception;
-        }
+        String previousToken = SessionGuard.sessionToken(exchange);
+        throttle.loginAttempt(exchange, request.email());
+        LoginResult result = service.login(request, previousToken);
         if (result.challenge() != null) {
             JsonResponse.send(exchange, 200, Map.of("twoFactorRequired", true, "challenge", result.challenge()));
             return;
         }
-        throttle.loginSucceeded(request.email());
+        throttle.loginSucceeded(exchange, request.email());
         started(exchange, result);
     }
 
@@ -154,7 +149,7 @@ public class AuthHandler implements HttpHandler {
         }
         LoginResult result = service.verifyTwoFactor(
                 fields.get("challenge"), fields.get("code"), SessionGuard.sessionToken(exchange));
-        throttle.loginSucceeded(result.user().email());
+        throttle.loginSucceeded(exchange, result.user().email());
         started(exchange, result);
     }
 
